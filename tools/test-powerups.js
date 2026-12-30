@@ -6,6 +6,8 @@ import { carStats, LEVELS, POWERUPS } from '../src/sim/config.js';
 import { makeWorld } from '../src/sim/world.js';
 import { newSave, normalise, toCode, fromCode } from '../src/sim/save.js';
 import { buyGems, gemPrice, moneyMult, buyItem, buyMeta, useItem, settle, metaCost } from '../src/sim/economy.js';
+// Pay out with no missions in play, so a lucky prize can't change the sums.
+const settleUp = (s, r) => { s.missions = { at: LEVELS[s.level].id, done: 0, list: [1, 2, 3].map(() => ({ k: 'air', n: 1e6, p: 0, age: 0, gems: 1 })) }; return settle(s, r); };
 import { META, PACKS, MAX_MONEY_LV } from '../src/sim/config.js';
 
 const flat = (o = {}) => ({ level: { g: 9.8, length: 1e5 }, coins: [], gems: [], obs: [], T: { height: () => 0, onRoad: () => true, waterAt: () => -99, roadX: () => 0 }, ...o });
@@ -25,12 +27,12 @@ test('superstar smashes a house and skips over water', () => {
   const d = start(flat({ T })); d.use('star'); for (let i = 0; i < 360; i++) d.step(); assert.ok(!d.done && d.z > 60);
 });
 test('lucky flag pays the record, doubled, plus a gem', () => {
-  const pay = (flag) => { const s = newSave(); s.lv[0].best = 1000; s.lv[0].marks = 5; const r = { dist: 200, coins: 0, newGems: [], finished: false, flag, chute: '' }; return settle(s, r); };
+  const pay = (flag) => { const s = newSave(); s.lv[0].best = 1000; s.lv[0].marks = 5; const r = { dist: 200, coins: 0, newGems: [], finished: false, flag, chute: '' }; return settleUp(s, r); };
   const a = pay(false), b = pay(true); assert.equal(a.total, 100); assert.equal(b.total, 1000); assert.equal(b.gems, a.gems + 1);
 });
 test('buying, using and getting back an unopened parachute', () => {
   const s = newSave(); assert.ok(!buyItem(s, 'chute')); s.gems = 3; assert.ok(buyItem(s, 'chute')); assert.equal(s.gems, 0);
-  const r = start(); assert.ok(useItem(s, r, 'chute')); assert.equal(s.items.chute, 0); r.done = true; settle(s, r); assert.equal(s.items.chute, 1);
+  const r = start(); assert.ok(useItem(s, r, 'chute')); assert.equal(s.items.chute, 0); r.done = true; settleUp(s, r); assert.equal(s.items.chute, 1);
 });
 test('rocket upgrades never run out, and an old bigger tank is worth what it was', () => {
   const s = newSave(), burn = META.find((m) => m.id === 'burn'), base = carStats(0, 0, {}, LEVELS[0]);
@@ -54,7 +56,7 @@ test('gem packs cost cash, and only the packs on sale', () => {
 test('ending a run at once with a lucky flag never pays for its own gems', () => {
   for (let m = 0; m <= MAX_MONEY_LV; m++) for (let i = 0; i < LEVELS.length; i++) {
     const s = newSave(); s.level = i; s.money = m; s.lv[i].best = LEVELS[i].length; s.lv[i].marks = 10; const price = gemPrice(s);
-    const out = settle(s, { dist: 0, coins: 0, newGems: [], finished: false, flag: true, chute: '' });
+    const out = settleUp(s, { dist: 0, coins: 0, newGems: [], finished: false, flag: true, chute: '' });
     assert.ok(out.total <= price * 4, `money ${m}, level ${i}: pays ${out.total}, costs ${price * 4}`);
   }
 });
