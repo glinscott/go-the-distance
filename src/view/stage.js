@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeGem, spinGem } from './gem.js';
+import { coinGeo } from './coins.js';
 import { THEMES } from './themes.js';
 import { part, mesh, box, cyl, cone, ico, lambert, leafy, lump, merge, shade, grain, wind, paint, metal } from './build.js';
 import { HALF_W, ROAD_W, RAMP_W, LOG_W } from '../sim/terrain.js';
@@ -102,7 +103,7 @@ export class Stage {
     });
     this.hidden = new Set(); this.propZ = -1e9;
 
-    this.coinM = new THREE.InstancedMesh(cyl(0.62, 0.62, 0.16, 12).rotateX(Math.PI / 2), new THREE.MeshPhongMaterial({ color: '#ffc21a', emissive: '#5a3a08', shininess: 90 }), 160);
+    this.coinM = new THREE.InstancedMesh(coinGeo(), new THREE.MeshPhongMaterial({ vertexColors: true, color: '#ffc21a', shininess: 90 }), 160);
     this.coinM.frustumCulled = false; this.world.add(this.coinM);
     this.gemMs = world.gems.map((q) => { const m = makeGem(); m.position.set(q.x, q.y + 0.6, q.z); m.userData.id = q.id; m.userData.y = q.y + 0.6; this.world.add(m); return m; });
     this.prize = makeGem(1.1); this.prize.visible = false; this.world.add(this.prize); this.prizeT = -9;
@@ -334,9 +335,9 @@ export class Stage {
     for (const [i, m] of this.chunks) if (i < a || i > b) { this.world.remove(m); this.free.push(m); this.chunks.delete(i); }
     for (let i = a; i <= b; i++) if (!this.chunks.has(i)) this.chunks.set(i, this.chunk(i));
     if (Math.abs(pos.z - this.propZ) > 25) { this.propZ = pos.z; this.props(pos.z); }
-    let n = 0; Q.setFromAxisAngle(UP, t * 3); S.setScalar(1);
+    let n = 0; S.setScalar(1);
     const co = this.W.coins;
-    for (let i = 0; i < co.length && n < 160; i++) { const c = co[i]; if (c.z < pos.z - 12 || taken?.[i]) continue; if (c.z > pos.z + 380) break; M.compose(P.set(c.x, c.y + Math.sin(t * 3 + i) * 0.12, c.z), Q, S); this.coinM.setMatrixAt(n++, M); }
+    for (let i = 0; i < co.length && n < 160; i++) { const c = co[i]; if (c.z < pos.z - 12 || taken?.[i]) continue; if (c.z > pos.z + 380) break; M.compose(P.set(c.x, c.y + Math.sin(t * 3 - c.z * 0.25) * 0.14, c.z), Q.setFromAxisAngle(UP, t * 3 - c.z * 0.13), S); this.coinM.setMatrixAt(n++, M); }
     this.coinM.count = n; this.coinM.instanceMatrix.needsUpdate = true;
     for (const f of this.foams) { f.position.y = Math.sin(t * 1.4) * 0.05; f.material.opacity = 0.6 + 0.2 * Math.sin(t * 1.4); }
     for (const w of this.waters) if (Math.abs(w.position.z - pos.z) < 330) { const p = w.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, Math.sin(t * 1.7 + p.getX(i) * 0.31) * 0.14 + Math.sin(t * 1.2 + p.getZ(i) * 0.7 + i) * 0.12); p.needsUpdate = true; }

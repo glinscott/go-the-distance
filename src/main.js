@@ -5,6 +5,7 @@ import { buildSling } from './view/sling.js';
 import { filmGem } from './view/gem.js';
 import { Fx } from './view/fx.js';
 import { Boosts } from './view/boosts.js';
+import { Pickups, coinTint } from './view/coins.js';
 import { Ultimate, Loot } from './view/ultimate.js';
 import { LEVELS, TIER, POWERUPS, CAR_TIERS, SLING_TIERS, MONEY_TIERS, carStats } from './sim/config.js';
 import { makeWorld } from './sim/world.js';
@@ -29,7 +30,7 @@ let mode = '', world, run, car, sling, pay, time = 0, modeT = 0, acc = 0;
 let pull = 0, aim = 0, drag = null, steerPt = null, keys = {}, charging = false;
 const holder = new THREE.Group(); stage.scene.add(holder);
 const boosts = new Boosts(stage.scene, holder);
-const ult = new Ultimate(), loot = new Loot(stage.scene), calm = matchMedia('(prefers-reduced-motion: reduce)');
+const ult = new Ultimate(), loot = new Loot(stage.scene), pickups = new Pickups(stage.scene), calm = matchMedia('(prefers-reduced-motion: reduce)');
 stage.puff = (x, y, z, big) => fx.one(x, y, z, Math.random() - 0.5, big ? 16 : 5, 0, big ? 1 : 0.55, 1, Math.random() < 0.7 ? '#ffffff' : '#ffd9b0', -1);
 const pos = new THREE.Vector3(), prev = { x: 0, y: 0, z: 0, head: 0 }, camPos = new THREE.Vector3(0, 14, -14), look = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 const bf = new THREE.Vector3(), br = new THREE.Vector3(), bu = new THREE.Vector3(), bm = new THREE.Matrix4(), tq = new THREE.Quaternion();
@@ -44,7 +45,7 @@ function dress() {
   const r = cur(save);
   if (car) holder.remove(car.group); car = buildCar(r.car); car.group.traverse((o) => { if (o.isMesh && o !== car.flame) o.castShadow = o.material.transparent !== true; }); holder.add(car.group);
   if (sling) stage.world.remove(sling.group); sling = buildSling(r.sling); sling.group.position.set(0, world.T.height(0, 2.6), 2.6); stage.world.add(sling.group);
-  stage.coinM.material.color.set(ui.COIN[Math.min(6, Math.floor(save.money / TIER))]);
+  coinTint(stage.coinM.material, ui.COIN[Math.min(6, Math.floor(save.money / TIER))]);
 }
 function loadLevel() {
   prepare(LEVELS[save.level].id); world = makeWorld(LEVELS[save.level]); sling = null; stage.load(world); dress();
@@ -61,7 +62,7 @@ const on = {
   buy(k) {
     unlock(); if (!buy(save, k)) return sfx.no();
     const lv = levelOf(save, k); store(); sfx.buy(); squash = 1;
-    if (k !== 'money') dress(); else stage.coinM.material.color.set(ui.COIN[Math.min(6, Math.floor(lv / TIER))]);
+    if (k !== 'money') dress(); else coinTint(stage.coinM.material, ui.COIN[Math.min(6, Math.floor(lv / TIER))]);
     if (lv % TIER === 0) {
       const n = lv / TIER, name = { sling: SLING_TIERS, car: CAR_TIERS, money: MONEY_TIERS }[k][n];
       sfx.tier(); toast(k === 'money' ? `${name} coins: 25% more pay` : `New: ${name}!`, { sling: 'orange', car: 'blue', money: 'green' }[k], 1800);
@@ -137,7 +138,7 @@ function release() {
   if (mode !== 'aim') return;
   if (pull < 0.15) { pull = 0; aim = 0; return; }
   const r = cur(save); run = new Run(world, carStats(r.sling, r.car, save.meta, LEVELS[save.level]), r.gems); markN = r.marks;
-  setMode('fling'); music('run', LEVELS[save.level].id); stretch(0); beat = r.best < 60; wasAir = false; fling = 0; told.clear(); if (!r.runs && LEVELS[save.level].tip) toast(LEVELS[save.level].tip, 'yellow', 2600); sfx.sling(pull); prev.x = 0; prev.y = pos.y; prev.z = 0; prev.head = aim * 0.4;
+  setMode('fling'); music('run', LEVELS[save.level].id); stretch(0); beat = r.best < 60; wasAir = false; fling = 0; pickups.clear(); told.clear(); if (!r.runs && LEVELS[save.level].tip) toast(LEVELS[save.level].tip, 'yellow', 2600); sfx.sling(pull); prev.x = 0; prev.y = pos.y; prev.z = 0; prev.head = aim * 0.4;
 }
 // Say so the moment a mission is done, not only at the end of the run.
 const told = new Set(); let missT = 0;
@@ -148,7 +149,7 @@ function missions(dt) {
 function events() {
   for (const e of run.events) {
     const x = run.x, y = run.y, z = run.z, d = stage.th.dust;
-    if (e.t === 'coin') { sfx.coin(); }
+    if (e.t === 'coin') { sfx.coin(); const c = world.coins[e.i], tint = stage.coinM.material.color; if (!calm.matches) { cam.updateMatrixWorld(); pickups.grab(c, cam, tint, e.n); for (let i = 0; i < 4; i++) fx.one(c.x, c.y, c.z, Math.random() * 8 - 4, 2 + Math.random() * 4, run.speed * 0.95, 0.16, 0.45, i % 2 ? '#ffffff' : tint, 14); } }
     if (e.t === 'gem') { sfx.gem(); toast('Gem found!', 'blue'); stage.winGem(e.id); fx.burst(x, y + 1.5, z, 24, ['#3be0ff', '#fff'], 7, 0.3, run.speed * 0.8); }
     if (e.t === 'smash') { sfx.smash(); stage.hide(e.i); fx.burst(e.o.x, e.o.y + 0.6, e.o.z, 16, { bush: ['#4d9a38', '#e86a8a'], crate: ['#d9a441', '#8a5a2e'], fence: ['#f4f1e8', '#a87c42'], tree: ['#4d9a38', '#8a5a2e', '#6fbf4a'], house: ['#c23b2e', '#f7f0de', '#8a5a38'], rock: ['#9a9a9a', '#c9c4b8'] }[e.o.kind] || ['#ffe14a', '#ffffff'], e.star ? 10 : 6, 0.4, run.speed * 0.6); shake = Math.max(shake, 0.25); }
     if (e.t === 'bump') { sfx.bump(clamp(e.p / 25, 0, 1)); shake = Math.max(shake, clamp(e.p / 25, 0.2, 1)); fx.burst((x + e.o.x) / 2, y + 1, z + 0.5, 16, ['#ffc917', '#fff', d], 7, 0.25, run.speed * 0.5); }
@@ -165,7 +166,7 @@ function events() {
       if (e.k === 'jump') { sfx.boing(); squash = 1; toast('Boing!', 'green', 800); fx.burst(x, y + 0.2, z, 26, [d, '#ffffff'], 8, 0.4, run.speed * 0.5, 8); }
       if (e.k === 'chili') { sfx.chili(); shake = Math.max(shake, 0.7); toast('Red hot!', 'red', 1000); fx.burst(x, y + 1, z - 1, 40, ['#ff3a14', '#ffb21f', '#fff3b0'], 9, 0.5, run.speed * 0.5, 2); }
       if (e.k === 'star') { sfx.star(); toast('Superstar!', 'yellow', 1200); fx.burst(x, y + 1.5, z, 50, ['#ffe14a', '#ff6ad5', '#5ae8ff', '#8dff6a'], 9, 0.4, run.speed * 0.7); }
-      if (e.k === 'nova') { if (calm.matches) blast(); else { mode = 'film'; ult.start(stage, car, holder, !!save.seen.nova); show('hud', false); show('meter', false); $('toast').hidden = true; hum(); sfx.nova(); shake = 0.8; save.seen.nova = 1; store(); } }
+      if (e.k === 'nova') { if (calm.matches) blast(); else { mode = 'film'; pickups.clear(); ult.start(stage, car, holder, !!save.seen.nova); show('hud', false); show('meter', false); $('toast').hidden = true; hum(); sfx.nova(); shake = 0.8; save.seen.nova = 1; store(); } }
       if (e.k === 'flag') { sfx.flag(); toast('Double pay!', 'yellow', 1100); }
       if (e.k === 'chute') { sfx.tap(); toast(run.air ? 'Parachute ready!' : 'Opens on your next big jump', 'blue', 1100); }
     }
@@ -247,11 +248,11 @@ function frame(dt) {
       hum({ speed: run.speed, air: run.air, burn, rough, tier: Math.floor(cur(save).car / TIER) });
       ui.distance(run.dist, run.dist > best && best > 0);
       mix({ speed: run.speed, air: run.air, burn: burn || run.star > 0, dt, near: Math.max(clamp((run.dist / len - 0.8) / 0.12, 0, 1), best > 60 ? clamp(1 - (best - run.dist) / 90, 0, 1) * (run.dist < best + 160 ? 1 : 0) : 0) });
-      $('sNum').textContent = Math.round(run.speed * 3.6); $('cNum').textContent = run.coins; $('rNum').textContent = run.rockets || (burn ? '' : 0); $('rNum').hidden = run.st.rockets < 2;
+      $('sNum').textContent = Math.round(run.speed * 3.6); $('cNum').textContent = run.coins - pickups.coming; $('rNum').textContent = run.rockets || (burn ? '' : 0); $('rNum').hidden = run.st.rockets < 2;
       $('rocket').className = 'round' + (run.rockets < 1 ? ' off' : run.stall > 0 ? ' now' : ''); $('wheel').firstElementChild.style.transform = `translateX(${-run.aim / MAX_TURN * 100}px)`;
       run.spare = (save.items.chili > 0 && !run.used.chili) || (save.items.nova > 0 && !run.used.nova); ui.tray(save, run);
       if (run.stall > 0.1 && run.rockets > 0) hint('Fire your rocket!'); else if (run.stall > 0.1 && run.spare) hint(save.items.nova > 0 && !run.used.nova ? 'Swallow the solar system!' : 'Eat your chili pepper!'); else if (save.runs < 4 && rough && run.t > 3) hint('The road is faster'); else if (run.t > 4 || save.runs >= 3) hint('');
-      if (run.done) { mode = 'outro'; modeT = 0; hint(''); show('hud', false); pay = settle(save, run); store(); hum(); music(run.finished ? 'won' : 'lost', LEVELS[save.level].id); if (run.why === 'stop') sfx.sad(); car.flame.visible = false; }
+      if (run.done) { mode = 'outro'; modeT = 0; pickups.clear(); hint(''); show('hud', false); pay = settle(save, run); store(); hum(); music(run.finished ? 'won' : 'lost', LEVELS[save.level].id); if (run.why === 'stop') sfx.sad(); car.flame.visible = false; }
     } else {
       if (run.finished) { coast *= Math.exp(-0.8 * dt); pos.z += coast * dt; pos.x *= 1 - 0.3 * dt; const g = H(pos.x, pos.z); pos.y = Math.max(g, pos.y - 12 * dt); pose(0, (H(pos.x, pos.z + 1) - g), 0, dt); wheels(coast * dt, 0); }
       if (run.why === 'water') { const w = world.T.waterAt(pos.x, pos.z); pos.y = Math.max(w - 1.1, pos.y - dt * 1.3); pose(run.head, 0.5 * Math.min(1, modeT), 0.15, dt, 3); if (Math.random() < dt * 20) fx.one(pos.x + Math.random() * 2 - 1, w, pos.z + Math.random() * 2 - 1, 0, 1.5, 0, 0.25, 0.7, '#ffffff', -1); }
@@ -275,7 +276,7 @@ function frame(dt) {
   holder.position.copy(pos); shake *= Math.exp(-6 * dt);
   cam.position.copy(camPos); if (shake > 0.01) cam.position.add(v1.set(Math.random() - 0.5, Math.random() - 0.5, 0).multiplyScalar(shake * 0.8));
   if (Math.abs(cam.fov - fov) > 0.02) { cam.fov = fov; cam.updateProjectionMatrix(); }
-  cam.lookAt(look); boosts.update(dt, time, run, pos, car, fx); loot.update(dt, time, run, pos, holder, car); fx.update(dt); stage.update(pos, time, dt, run?.taken, run && !run.done ? run.t : time); stage.render();
+  cam.lookAt(look); pickups.update(dt, cam); boosts.update(dt, time, run, pos, car, fx); loot.update(dt, time, run, pos, holder, car); fx.update(dt); stage.update(pos, time, dt, run?.taken, run && !run.done ? run.t : time); stage.render();
 }
 const size = () => stage.resize(innerWidth, innerHeight); addEventListener('resize', size); size();
 let lastT = 0; const loop = (t) => { requestAnimationFrame(loop); const raw = (t - lastT) / 1000; lastT = t; const dt = Math.min(raw, 0.05); if (dt <= 0) return; if (raw < 0.2) stage.watch(raw); frame(dt); };

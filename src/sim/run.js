@@ -209,7 +209,7 @@ export class Run {
       if (this.taken[i]) continue;
       const c = C[i];
       if ((c.x - this.x) ** 2 + (c.z - this.z) ** 2 < reach * reach && Math.abs(c.y - 1 - this.y) < 3 + pull) {
-        this.taken[i] = 1; this.coins++; this.events.push({ t: 'coin', i });
+        this.taken[i] = 1; this.coins++; this.events.push({ t: 'coin', i, n: this.coins });
       }
     }
     for (const q of this.w.gems) {
