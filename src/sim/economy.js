@@ -1,4 +1,4 @@
-import { POWERUPS, COST, PAY, GEMS, LEVELS, META, MAX_LV, MAX_MONEY_LV, TIER } from './config.js';
+import { PACKS, POWERUPS, COST, PAY, GEMS, LEVELS, META, MAX_LV, MAX_MONEY_LV, TIER } from './config.js';
 
 export { newSave } from './save.js';
 export const cur = (s) => s.lv[s.level];
@@ -29,6 +29,15 @@ export function buyMeta(s, id) {
   const m = META.find((q) => q.id === id);
   if (metaState(s, m) !== 'ready') return false;
   s.gems -= metaCost(s, m); s.meta[id] = m.step ? (+s.meta[id] || 0) + 1 : 1; return true;
+}
+export function gemPrice(s) {
+  const v = Math.max(PACKS.floor, PACKS.share * Math.max(...s.lv.map((r) => r.best))) * PAY.perMeter * moneyMult(s.money), p = Math.pow(10, Math.max(0, Math.floor(Math.log10(v)) - 1));
+  return Math.ceil(v / p - 1e-9) * p;
+}
+export function buyGems(s, n) {
+  const c = gemPrice(s) * n;
+  if (!PACKS.sizes.includes(n) || s.cash < c) return false;
+  s.cash -= c; s.gems += n; return true;
 }
 export function buyItem(s, id) {
   const p = POWERUPS.find((q) => q.id === id);

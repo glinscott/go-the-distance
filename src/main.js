@@ -10,7 +10,7 @@ import { makeWorld } from './sim/world.js';
 import { Run, DT, MAX_TURN } from './sim/run.js';
 import { ahead, startOver, toCode, fromCode } from './sim/save.js';
 import { load, persist, connect } from './ui/store.js';
-import { cur, buy, buyMeta, buyItem, useItem, settle, travel, levelOf, gemAt } from './sim/economy.js';
+import { cur, buy, buyGems, buyMeta, buyItem, useItem, settle, travel, levelOf, gemAt } from './sim/economy.js';
 import { clamp, lerp } from './sim/rng.js';
 import * as ui from './ui/ui.js';
 import { $, show, toast, hint } from './ui/ui.js';
@@ -68,7 +68,7 @@ const on = {
   travel(i) { if (i === save.level) return; unlock(); if (travel(save, i)) { sfx.tap(); store(); loadLevel(); toGarage(); toast(LEVELS[i].name, 'green', 1500); } },
 };
 $('go').onclick = () => { unlock(); sfx.tap(); setMode('aim'); music('aim', LEVELS[save.level].id); ui.meter(LEVELS[save.level], 0, cur(save).best, cur(save).marks); hint('Pull back, then let go'); };
-$('gemBtn').onclick = () => { unlock(); sfx.tap(); const b = { buy(id) { if (buyMeta(save, id)) { store(); sfx.gem(); } ui.tree(save, b); ui.garage(save, on); }, item(id) { if (buyItem(save, id)) { store(); sfx.buy(); } else sfx.no(); ui.tree(save, b); ui.garage(save, on); } }; ui.tree(save, b); show('tree'); };
+$('gemBtn').onclick = () => { unlock(); sfx.tap(); const b = { buy(id) { if (buyMeta(save, id)) { store(); sfx.gem(); } ui.tree(save, b); ui.garage(save, on); }, pack(n) { if (buyGems(save, n)) { store(); sfx.gem(); } else sfx.no(); ui.tree(save, b); ui.garage(save, on); }, item(id) { if (buyItem(save, id)) { store(); sfx.buy(); } else sfx.no(); ui.tree(save, b); ui.garage(save, on); } }; ui.tree(save, b); show('tree'); };
 $('treeX').onclick = () => { sfx.tap(); show('tree', false); };
 const soundText = () => { for (const [id, k, name] of [['music', 'music', 'Music'], ['mute', 'sound', 'Sound']]) { const v = audioPref[k]; $(id).innerHTML = `<svg class="ico"><use href="#${k === 'music' ? 'note' : v ? 'son' : 'soff'}"/></svg><span>${name} ${v ? 'on' : 'off'}</span>`; $(id).setAttribute('aria-pressed', v); } }; soundText();
 $('music').onclick = () => { unlock(); setPref('music', !audioPref.music); sfx.tap(); soundText(); };

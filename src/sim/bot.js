@@ -1,7 +1,7 @@
 import { Run, DT, MAX_TURN } from './run.js';
 import { carStats, LEVELS, META } from './config.js';
 import { makeRng, clamp } from './rng.js';
-import { cur, cost, buy, buyMeta, metaState, metaCost, settle } from './economy.js';
+import { cur, cost, buy, buyGems, gemPrice, buyMeta, metaState, metaCost, settle } from './economy.js';
 
 // Three kinds of player. react = seconds between decisions, see = seconds of road they read.
 export const SKILLS = {
@@ -59,12 +59,14 @@ function useRocket(run, k, rnd) {
 
 // Buys like a person: whatever is cheapest, with money upgrades weighted by taste. Saves up for gem
 // upgrades it can only buy once before piling onto the endless ones.
-export function shop(s, taste = 1.2) {
+// packs: also buy gems with cash once that is the cheapest way forward.
+export function shop(s, taste = 1.2, packs = false) {
   let n = 0;
   for (;;) {
     const w = (q) => metaCost(s, q) * (q.step ? 2 : 1), pick = META.filter((q) => ['ready', 'poor'].includes(metaState(s, q))).sort((a, b) => w(a) - w(b))[0], m = pick && metaState(s, pick) === 'ready' ? pick : null;
     if (m) { buyMeta(s, m.id); continue; }
     const c = [['sling', cost(s, 'sling')], ['car', cost(s, 'car')], ['money', cost(s, 'money') * taste]].sort((a, b) => a[1] - b[1])[0];
+    if (packs && pick) { const need = metaCost(s, pick) - s.gems, bill = need * gemPrice(s); if (bill < c[1] * 1.5 && s.cash >= bill) { while (s.gems < metaCost(s, pick)) buyGems(s, 1); continue; } }
     if (!isFinite(c[1]) || !buy(s, c[0])) return n;
     n++;
   }

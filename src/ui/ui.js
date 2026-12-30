@@ -1,8 +1,8 @@
 import '@fontsource/overpass/latin-700.css';
 import '@fontsource/overpass/latin-900.css';
 import './style.css';
-import { LEVELS, META, POWERUPS, TIER, SLING_TIERS, CAR_TIERS, MONEY_TIERS, MAX_LV, carStats } from '../sim/config.js';
-import { cost, cur, levelOf, maxOf, moneyMult, metaState, metaCost, isOpen, gemAt } from '../sim/economy.js';
+import { LEVELS, META, POWERUPS, TIER, SLING_TIERS, CAR_TIERS, MONEY_TIERS, MAX_LV, carStats, PACKS } from '../sim/config.js';
+import { cost, cur, levelOf, maxOf, moneyMult, metaState, metaCost, isOpen, gemAt, gemPrice } from '../sim/economy.js';
 
 export const $ = (id) => document.getElementById(id);
 export const show = (id, on = true) => { $(id).hidden = !on; };
@@ -66,6 +66,9 @@ const pct = (f, n) => `${Math.round((f(n) - 1) * 100)}%`;
 const describe = (s, m) => { if (!m.step) return m.desc; const n = +s.meta[m.id] || 0; return n ? `Now +${pct(m.now, n)}, next +${pct(m.now, n + 1)}` : `${m.id === 'burn' ? 'Rockets burn' : 'Rockets push'} ${pct(m.now, 1)} ${m.id === 'burn' ? 'longer' : 'harder'}`; };
 export function tree(s, on) {
   text('gems2', String(s.gems));
+  const price = gemPrice(s); text('cash2', money(s.cash));
+  $('packs').innerHTML = PACKS.sizes.map((n) => `<button class="pack ${s.cash >= price * n ? '' : 'poor'}" data-n="${n}" aria-label="Buy ${n} gem${n > 1 ? 's' : ''} for ${money(price * n)}"><b><gem-ico></gem-ico>${n}</b><span>${money(price * n)}</span></button>`).join('');
+  $('packs').querySelectorAll('button').forEach((b) => (b.onclick = () => on.pack(+b.dataset.n)));
   $('items').innerHTML = POWERUPS.map((p) => `<button class="item ${s.gems >= p.cost ? '' : 'poor'}" data-id="${p.id}"><svg><use href="#p-${p.id}"/></svg><b>${p.name}</b><small>${p.desc}</small><span><em><gem-ico></gem-ico>${p.cost}</em><i>${s.items[p.id] ? `You have ${s.items[p.id]}` : 'Buy one'}</i></span></button>`).join('');
   $('items').querySelectorAll('button').forEach((b) => (b.onclick = () => on.item(b.dataset.id)));
   $('branches').innerHTML = [...new Set(META.map((m) => m.branch))].map((b) => `<div class="br"><h2>${b}</h2>${META.filter((m) => m.branch === b).map((m) => {

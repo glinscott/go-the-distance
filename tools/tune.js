@@ -1,6 +1,7 @@
 // Plays the whole game with bots and prints how long each level takes.
 // npm run bot                 full playthroughs for all three skill levels
 // npm run bot -- -v           also print every run of one average player
+// npm run bot -- packs        the same, with bots that also buy gems for cash
 // npm run bot -- reach        how far the average bot gets at each upgrade level
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
@@ -14,13 +15,13 @@ const SEEDS = 5, CAP = 100;
 const med = (a) => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)];
 const pad = (v, n) => String(v).padStart(n);
 
-function playGame({ skill, seed, log }) {
+function playGame({ skill, seed, log, packs }) {
   const s = newSave(), rnd = makeRng(seed * 977), out = [], lines = [];
   for (let i = 0; i < LEVELS.length; i++) {
     if (!travel(s, i)) break;
     const world = makeWorld(LEVELS[i]), L = LEVELS[i].length, q = { n: 0, secs: 0, wreck: 0, wet: 0, close: 0 };
     while (!s.lv[i].done && q.n < CAP) {
-      shop(s);
+      shop(s, 1.2, packs);
       const { run, pay } = playRun(s, world, skill, rnd);
       q.n++; q.secs += run.t; q.wreck += run.why === 'wreck'; q.wet += run.why === 'water'; q.close += run.dist / L > 0.8;
       if (q.n === 1) q.first = run.dist / L;
@@ -58,7 +59,7 @@ if (!isMainThread) {
     res.forEach((r, i) => console.log(LEVELS[i].id.padEnd(8) + r.map(([a, b, c, t]) => pad(`${Math.round(a * 100)}/${Math.round(b * 100)}/${Math.round(c * 100)} ${Math.round(t)}s`, 17)).join('')));
   } else {
     const verbose = process.argv.includes('-v'), skills = Object.keys(SKILLS), jobs = [];
-    for (const skill of skills) for (let seed = 1; seed <= SEEDS; seed++) jobs.push({ skill, seed, log: verbose && skill === 'average' && seed === 1 });
+    for (const skill of skills) for (let seed = 1; seed <= SEEDS; seed++) jobs.push({ skill, seed, packs: process.argv.includes('packs'), log: verbose && skill === 'average' && seed === 1 });
     const res = await pool(jobs);
     res.forEach((r) => r.lines.forEach((l) => console.log(l)));
     for (const skill of skills) {

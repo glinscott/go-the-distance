@@ -24,6 +24,10 @@ export const PAY = {
 };
 
 export const GEMS = { milestones: 10, finish: 5, again: 3 }; // one gem per 10% of a level, first time only
+// Gems for in-game cash. One gem costs what `share` of a record-length drive pays, and at least `floor` metres.
+// The price has to grow with pay, or late runs would make gems free. A share under 1/4 would let the lucky flag
+// (5 gems, 1 back, pays 2 records) earn more than it costs, just by ending the run at once.
+export const PACKS = { sizes: [1, 5, 10, 50, 100, 200], share: 0.5, floor: 500 };
 
 // rivers: at = share of the level, w = width in metres, ramp = a jump instead of a bridge
 export const LEVELS = [

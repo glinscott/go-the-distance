@@ -5,8 +5,8 @@ import { Run, DT } from '../src/sim/run.js';
 import { carStats, LEVELS, POWERUPS } from '../src/sim/config.js';
 import { makeWorld } from '../src/sim/world.js';
 import { newSave, normalise, toCode, fromCode } from '../src/sim/save.js';
-import { buyItem, buyMeta, useItem, settle, metaCost } from '../src/sim/economy.js';
-import { META } from '../src/sim/config.js';
+import { buyGems, gemPrice, moneyMult, buyItem, buyMeta, useItem, settle, metaCost } from '../src/sim/economy.js';
+import { META, PACKS, MAX_MONEY_LV } from '../src/sim/config.js';
 
 const flat = (o = {}) => ({ level: { g: 9.8, length: 1e5 }, coins: [], gems: [], obs: [], T: { height: () => 0, onRoad: () => true, waterAt: () => -99, roadX: () => 0 }, ...o });
 const st = carStats(10, 10, {}, LEVELS[0]);
@@ -43,4 +43,18 @@ test('power-ups and rocket levels survive saves and codes', () => {
   const a = normalise(JSON.parse(JSON.stringify(s))), b = fromCode(toCode(s), newSave()); for (const x of [a, b]) { assert.deepEqual(x.meta, s.meta); assert.deepEqual(x.items, s.items); }
   const old = { ...s }; delete old.items; assert.deepEqual(normalise(old).items, {});
   assert.equal(POWERUPS.length, 5); makeWorld(LEVELS[0]);
+});
+
+test('gem packs cost cash, and only the packs on sale', () => {
+  const s = newSave(), p = gemPrice(s); s.cash = p * 16 - 1;
+  assert.ok(buyGems(s, 5)); assert.ok(buyGems(s, 10)); assert.equal(s.gems, 15); assert.equal(s.cash, p - 1);
+  assert.ok(!buyGems(s, 1)); for (const n of [0, -5, 3, NaN]) assert.ok(!buyGems({ ...s, cash: 1e9 }, n)); assert.equal(s.gems, 15);
+  const back = normalise(JSON.parse(JSON.stringify(s))); assert.equal(back.gems, 15); assert.equal(back.cash, p - 1);
+});
+test('ending a run at once with a lucky flag never pays for its own gems', () => {
+  for (let m = 0; m <= MAX_MONEY_LV; m++) for (let i = 0; i < LEVELS.length; i++) {
+    const s = newSave(); s.level = i; s.money = m; s.lv[i].best = LEVELS[i].length; s.lv[i].marks = 10; const price = gemPrice(s);
+    const out = settle(s, { dist: 0, coins: 0, newGems: [], finished: false, flag: true, chute: '' });
+    assert.ok(out.total <= price * 4, `money ${m}, level ${i}: pays ${out.total}, costs ${price * 4}`);
+  }
 });
