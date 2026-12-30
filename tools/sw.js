@@ -4,13 +4,17 @@ const FILES = __FILES__, BUILD = '__BUILD__';
 const PREFIX = 'go-the-distance-files-', CACHE = PREFIX + BUILD; // this address shares its storage with other pages, so only touch our own
 const at = (f) => new URL(f, registration.scope).href, tagged = (f) => `${at(f)}?v=${FILES[f]}`;
 
+const right = async (f, r) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await r.clone().arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('').startsWith(FILES[f]);
+
 addEventListener('install', (e) => e.waitUntil((async () => {
   const c = await caches.open(CACHE);
   await Promise.all(Object.keys(FILES).map(async (f) => {
     const kept = await caches.match(tagged(f)); // unchanged since the last update
-    if (kept) return c.put(tagged(f), kept);
+    if (kept && (await right(f, kept))) return c.put(tagged(f), kept);
     const r = await fetch(tagged(f), { cache: 'no-cache' });
     if (!r.ok) throw new Error(`${f} ${r.status}`);
+    // Just after a release the host can still hand out an old file. Give up then: the game that is here keeps working, and the next launch tries again.
+    if (!(await right(f, r))) throw new Error(`${f} is not the new one yet`);
     await c.put(tagged(f), r);
   }));
   await skipWaiting(); // the open page keeps running; the next launch is the new game
