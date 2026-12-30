@@ -60,8 +60,10 @@ export class Stage {
     this.sky.renderOrder = -1; this.sky.frustumCulled = false; this.scene.add(this.sky);
     this.pm = new THREE.PMREMGenerator(this.r);
     this.world = new THREE.Group(); this.scene.add(this.world);
-    this.slow = 0; this.maxRatio = Math.min(devicePixelRatio || 1, 2); this.ratio = this.maxRatio;
+    this.tail = BACK; this.slow = 0; this.maxRatio = Math.min(devicePixelRatio || 1, 2); this.ratio = this.maxRatio;
   }
+  // The game only draws what lies ahead. When the camera turns round at the end of a run, fill in what is behind.
+  lookBack(on) { this.tail = on ? 420 : BACK; this.propZ = -1e9; if (this.back2) this.back2.visible = on; }
   resize(w, h) {
     this.r.setPixelRatio(this.ratio); this.r.setSize(w, h, false);
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.w = w; this.h = h;
@@ -166,7 +168,7 @@ export class Stage {
       }
     });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    this.back = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide })); this.back.frustumCulled = false; this.world.add(this.back);
+    this.back = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide })); this.back.frustumCulled = false; this.world.add(this.back); this.back2 = new THREE.Mesh(g, this.back.material); this.back2.frustumCulled = false; this.back2.rotation.y = Math.PI; this.back2.visible = false; this.world.add(this.back2);
     this.clouds = null;
     if (th.cloud) {
       const puff = shade(merge([[0, 0, 0, 13], [13, -2, 2, 9.5], [-13, -2, -1, 10], [5, 5, -3, 9], [-6, 4, 3, 8], [23, -4, 0, 6], [-23, -4, 1, 6]].map(([x, y, z, r], i) => part(lump(r, 1, 0.1, i + 40), th.cloud, [x, y, z], [0, i, 0], [1.15, 0.62, 1]))), 0.82, 1.06);
@@ -190,10 +192,20 @@ export class Stage {
     g.add(mesh([...tower(-w / 2), ...tower(w / 2)]));
     const ban = new THREE.Mesh(new THREE.BoxGeometry(w, 4.6, 0.6), new THREE.MeshLambertMaterial({ map: checker(28, 2), emissive: '#222' })); ban.position.y = 13; ban.castShadow = true; g.add(ban);
     const f = new THREE.Mesh(new THREE.PlaneGeometry(20, 5.4), new THREE.MeshBasicMaterial({ map: signTexture('Finish', '#d6232b', 740, 200) })); f.position.set(0, 13, -0.5); f.rotation.y = Math.PI; g.add(f);
-    g.position.set(0, y, L); this.world.add(g);
+    g.position.set(0, y, L); this.world.add(g); this.crowd(L);
     const geo = new THREE.PlaneGeometry(104, 7, 52, 3); geo.rotateX(-Math.PI / 2); const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) p.setY(i, H(p.getX(i), L + p.getZ(i)) + 0.12);
     this.world.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: checker(52, 3), polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })));
+  }
+  // People waiting past the finish line. They bounce, and go wild when you cross it.
+  crowd(L) {
+    const T = this.W.T, rn = (i) => { const s = Math.sin(i * 57.3 + 4.1) * 43758.5; return s - Math.floor(s); }, n = 84; this.cheer = 0; this.fans = [];
+    const body = merge([part(box(0.62, 0.95, 0.4), '#ffffff', [0, 0.95, 0]), part(box(0.5, 0.5, 0.34), '#5a6272', [0, 0.25, 0]), part(box(0.17, 0.8, 0.17), '#ffffff', [-0.45, 1.6, 0], [0, 0, 0.35]), part(box(0.17, 0.8, 0.17), '#ffffff', [0.45, 1.6, 0], [0, 0, -0.35])]), head = part(ico(0.34, 1), '#ffffff', [0, 1.78, 0]);
+    this.fanMs = [body, head].map((g) => { const m = new THREE.InstancedMesh(g, lambert, n); m.frustumCulled = false; m.castShadow = true; m.visible = false; this.world.add(m); return m; });
+    for (let i = 0; i < n; i++) {
+      const s = i % 2 ? 1 : -1, z = L + 5 + rn(i) * 66, x = T.roadX(z) + s * (ROAD_W + 4 + Math.floor(rn(i + 200) * 4) * 1.7); this.fans.push([x, T.ground(x, z), z, -s * 1.57 + (rn(i + 300) - 0.5) * 0.7, rn(i + 400) * 6.28, 0.85 + rn(i + 500) * 0.4]);
+      this.fanMs[0].setColorAt(i, C.set(['#d6232b', '#2f8fff', '#ffc917', '#2fb56a', '#ff7a1a', '#a86bff', '#ffffff'][Math.floor(rn(i + 600) * 7)])); this.fanMs[1].setColorAt(i, C.set(['#f4c9a0', '#d99b6c', '#a86a42', '#6f4427'][Math.floor(rn(i + 700) * 4)]));
+    }
   }
   // Rivers with their bridges, ramps and warning signs.
   crossings() {
@@ -325,13 +337,13 @@ export class Stage {
     };
     const { obs, scenery, tufts } = this.W;
     for (const o of tufts) if (o.z > z - 15 && o.z < z + 150) put(o, o.s);
-    for (let i = 0; i < obs.length; i++) { const o = obs[i]; if (o.z > z - BACK && o.z < z + VIEW && !this.hidden.has(i)) put(o, o.s); }
-    for (const o of scenery) if (o.z > z - BACK && o.z < z + VIEW) put(o, o.s);
+    for (let i = 0; i < obs.length; i++) { const o = obs[i]; if (o.z > z - this.tail && o.z < z + VIEW && !this.hidden.has(i)) put(o, o.s); }
+    for (const o of scenery) if (o.z > z - this.tail && o.z < z + VIEW) put(o, o.s);
     for (const k in this.sets) this.sets[k].forEach((pair, v) => pair.forEach((m, f) => { m.count = cnt[k][v][f]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }));
   }
   update(pos, t, dt, taken, runT = t) {
     this.updateTricks(pos, t, runT);
-    const a = Math.floor((pos.z - BACK) / CH), b = Math.floor((pos.z + VIEW) / CH);
+    const a = Math.floor((pos.z - this.tail) / CH), b = Math.floor((pos.z + VIEW) / CH);
     for (const [i, m] of this.chunks) if (i < a || i > b) { this.world.remove(m); this.free.push(m); this.chunks.delete(i); }
     for (let i = a; i <= b; i++) if (!this.chunks.has(i)) this.chunks.set(i, this.chunk(i));
     if (Math.abs(pos.z - this.propZ) > 25) { this.propZ = pos.z; this.props(pos.z); }
@@ -342,11 +354,12 @@ export class Stage {
     for (const f of this.foams) { f.position.y = Math.sin(t * 1.4) * 0.05; f.material.opacity = 0.6 + 0.2 * Math.sin(t * 1.4); }
     for (const w of this.waters) if (Math.abs(w.position.z - pos.z) < 330) { const p = w.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, Math.sin(t * 1.7 + p.getX(i) * 0.31) * 0.14 + Math.sin(t * 1.2 + p.getZ(i) * 0.7 + i) * 0.12); p.needsUpdate = true; }
     this.now = t;
+    { const near = pos.z > this.W.level.length - 380, wild = this.cheer; for (const m of this.fanMs) m.visible = near; if (near) { this.fans.forEach(([x, y, z, a, ph, s], i) => { const h = Math.abs(Math.sin(t * (wild ? 7.5 : 3.6) + ph)) * (wild ? 1.1 : 0.28); M.compose(P.set(x, y + h, z), Q.setFromAxisAngle(UP, a + (wild ? Math.sin(t * 5 + ph) * 0.3 : 0)), S.setScalar(s)); for (const m of this.fanMs) m.setMatrixAt(i, M); }); for (const m of this.fanMs) m.instanceMatrix.needsUpdate = true; } }
     for (const m of this.gemMs) { m.visible = !m.userData.gone && m.position.z > pos.z - 14 && m.position.z < pos.z + 420; if (m.visible) { m.position.y = m.userData.y + Math.sin(t * 2.2 + m.userData.id) * 0.22; spinGem(m, t + m.userData.id * 2, this.cam.position); } }
     const w = (t - this.prizeT) / 1.25; this.prize.visible = w >= 0 && w < 1;
     if (this.prize.visible) { const k = 1 - (1 - Math.min(1, w * 2)) ** 3; this.prize.position.set(pos.x, pos.y + 1.6 + k * 2.3, pos.z); this.prize.scale.setScalar(1.15 * k * Math.min(1, (1 - w) * 4) + 0.001); spinGem(this.prize, t, this.cam.position, 5); }
     this.sun.position.copy(pos).add(this.sunOff); this.sun.position.z += 25; this.sun.target.position.copy(pos); this.sun.target.position.z += 25;
-    wind.value = t; this.sky.position.copy(this.cam.position); this.back.position.set(this.cam.position.x * 0.9, 0, this.cam.position.z);
+    wind.value = t; this.sky.position.copy(this.cam.position); this.back.position.set(this.cam.position.x * 0.9, 0, this.cam.position.z); this.back2.position.copy(this.back.position);
     if (this.clouds) { this.clouds.position.set(this.cam.position.x, 0, this.cam.position.z); this.cloudAt.forEach((c, i) => { const x = ((((c[0] + t * c[4]) % 1400) + 1400) % 1400) - 700; M.compose(P.set(x, c[1], c[2]), Q.setFromAxisAngle(UP, c[5]), S.setScalar(c[3])); this.clouds.setMatrixAt(i, M); }); this.clouds.instanceMatrix.needsUpdate = true; }
     if (this.earth) { this.earth.position.set(this.cam.position.x + 230, this.cam.position.y + 250, this.cam.position.z + 620); this.earth.rotation.y = t * 0.03; }
     if (this.flakes) {
@@ -355,5 +368,6 @@ export class Stage {
       p.needsUpdate = true;
     }
   }
-  render() { this.r.render(this.scene, this.cam); }
+  // over: something with a scene and a camera of its own, drawn on top.
+  render(over) { this.r.render(this.scene, this.cam); if (over) { this.r.autoClear = false; this.r.clearDepth(); this.r.render(over.scene, over.cam); this.r.autoClear = true; } }
 }

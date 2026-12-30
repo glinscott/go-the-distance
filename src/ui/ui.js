@@ -3,6 +3,7 @@ import '@fontsource/overpass/latin-900.css';
 import './style.css';
 import { LEVELS, META, POWERUPS, TIER, SLING_TIERS, CAR_TIERS, MONEY_TIERS, MAX_LV, carStats, PACKS } from '../sim/config.js';
 import { missionText, progress, MISSIONS, CHEST } from '../sim/missions.js';
+import { payday, hurry, stop as stopPay } from './payday.js';
 import { cost, cur, levelOf, maxOf, moneyMult, metaState, metaCost, isOpen, gemAt, gemPrice } from '../sim/economy.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -85,21 +86,42 @@ export function tree(s, on) {
   }).join('')}</div>`).join('');
   $('branches').querySelectorAll('button').forEach((b) => (b.onclick = () => on.buy(b.dataset.id)));
 }
-export function result(s, pay, run, on) {
+export function result(s, pay, run, on, quick) {
   const L = LEVELS[s.level], nxt = LEVELS[s.level + 1];
   text('rTitle', pay.firstFinish ? (nxt ? `You beat ${L.name}!` : 'You went the distance!') : run.finished ? 'Finished again!' : run.why === 'water' ? (L.lava ? 'Into the lava!' : 'In the drink!') : run.why === 'wreck' ? 'Wrecked!' : pay.isRecord ? 'New record!' : 'Out of steam');
-  text('rSub', pay.firstFinish ? (nxt ? `${nxt.name} is open. Your slingshot and car start over there. Your cash, money upgrades and gem upgrades come with you.` : 'You have finished every world there is. Replay any of them from the garage.')
+  text('rSub', pay.firstFinish ? (nxt ? `${nxt.name} is open. Your slingshot and car start fresh there. Your cash, gems and money upgrades come with you.` : 'You have finished every world there is. Replay any of them from the garage.')
     : run.finished ? `${L.name} pays out every time you finish.` : pay.isRecord ? `${pay.dist.toLocaleString('en-US')} m, up from ${pay.old.toLocaleString('en-US')} m.` : `${pay.dist.toLocaleString('en-US')} m this run. Your record is ${pay.old.toLocaleString('en-US')} m.`);
-  const rows = [['Distance', pay.distance], [`Coins (${pay.coinCount})`, pay.coins], ['New record bonus', pay.record], ['Finish line', pay.finish], ['Lucky flag', pay.flag]].filter((r) => r[1] > 0);
-  $('rRows').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${money(v)}</dd></div>`).join('') + (pay.gems ? `<div class="rg"><dt><gem-ico class="spin"></gem-ico>Gems: ${pay.gemWhy.join(', ')}</dt><dd>+${pay.gems}</dd></div>` : '') + (cash = s, pay.won.map((m) => `<div class="rg rq"><dt><svg class="pz"><use href="#${m.chest ? 'chest' : 'tick'}"/></svg>${m.chest ? 'Treasure chest!' : missionText(m)}</dt><dd>${m.chest ? `${prize({ gems: m.gems })} ${prize({ item: m.item })}` : prize(m)}</dd></div>`).join(''));
+  const rows = [['Distance', pay.distance], [`Coins (${pay.coinCount})`, pay.coins], ['New record bonus', pay.record], ['Finish line', pay.finish], ['Lucky flag', pay.flag]].filter((r) => r[1] > 0), won = [...pay.won].sort((a, b) => !!a.chest - !!b.chest), box = won.find((m) => m.chest);
+  $('rRows').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${money(v)}</dd></div>`).join('') + (pay.gems ? `<div class="rg"><dt><gem-ico class="spin"></gem-ico>Gems: ${pay.gemWhy.join(', ')}</dt><dd>+${pay.gems}</dd></div>` : '') + (cash = s, won.map((m) => `<div class="rg rq"><dt><svg class="pz"><use href="#${m.chest ? 'chest' : 'tick'}"/></svg>${m.chest ? 'Treasure chest!' : missionText(m)}</dt><dd>${m.chest ? `${prize({ gems: m.gems })} ${prize({ item: m.item })}` : prize(m)}</dd></div>`).join(''));
   $('rNote').innerHTML = pay.nextGem ? `<gem-ico class="spin"></gem-ico><span>Next gem at ${pay.nextGem.toLocaleString('en-US')} m. ${(pay.nextGem - pay.dist).toLocaleString('en-US')} m farther than this run.</span>` : '<gem-ico class="spin"></gem-ico><span>Every distance gem here is yours. Finishing again pays 3 more.</span>';
   $('rBtns').innerHTML = (pay.firstFinish && nxt ? `<button class="sign red" id="rNext">Drive to ${nxt.name}</button>` : '') + `<button class="sign plain" id="rBack">Go to garage</button>`;
-  $('rBack').onclick = on.back; if ($('rNext')) $('rNext').onclick = on.next;
-  $('result').firstElementChild.className = 'sign card ' + (run.finished || run.why === 'water' ? 'blue' : run.why === 'wreck' ? 'orange' : 'green');
+  const card = pay.firstFinish && nxt; show('rCard', !!card); if (card) { $('rPic').src = `./postcards/${nxt.id}.jpg`; text('rCap', `Next stop: ${nxt.name}`); } $('rNote').hidden = !!card;
+  // Every line pays in turn. A chest waits for the end, and nobody can leave without opening it.
+  const els = [...$('rRows').children], lines = [...rows.map((r) => ({ cash: r[1] })), ...(pay.gems ? [{ gems: pay.gems }] : []), ...won.map((m) => ({ cash: +m.cash || 0, gems: m.gems || 0, chest: m.chest }))].map((l, i) => ({ ...l, el: els[i] })), last = lines.filter((l) => l.chest);
+  const sum = (k, L) => L.reduce((a, l) => a + (l[k] || 0), 0), draw = (c, g, e) => { text('bCash', money(c)); text('bGems', String(Math.round(g))); $('rTotal').innerHTML = `<span>Earned</span><span>${money(e)}</span>`; };
+  let locked = !!box; const start = { cash: s.cash - sum('cash', lines), gems: s.gems - sum('gems', lines) }, main = lines.filter((l) => !l.chest), earned = sum('cash', main);
+  for (const l of last) l.el.classList.add('wait');
+  const unlock = (then) => { if (!locked) return then?.(); locked = false; hurry(); $('result').classList.add('gone'); on.chest(box, () => { $('result').classList.remove('gone'); if (then) return then(); payday(last, { cash: s.cash, gems: s.gems - box.gems }, (c, g) => draw(c, g, earned), null, quick); }); };
+  const leave = (f) => () => { if (locked) return unlock(f); stopPay(); f(); };
+  $('rBack').onclick = leave(on.back); if ($('rNext')) $('rNext').onclick = leave(on.next);
+  $('result').querySelector('.card').className = 'sign card ' + (run.finished || run.why === 'water' ? 'blue' : run.why === 'wreck' ? 'orange' : 'green') + (card ? ' pic' : '');
   show('result');
-  const t0 = performance.now(); const tick = () => { const q = Math.min(1, (performance.now() - t0) / 900); $('rTotal').innerHTML = `<span>Earned</span><span>${money(pay.total * (1 - (1 - q) ** 3))}</span>`; if (q < 1 && !$('result').hidden) requestAnimationFrame(tick); }; tick();
+  $('result').classList.remove('gone'); $('result').scrollTop = 0;
+  payday(main, start, draw, () => { if (locked) setTimeout(() => { if (locked && !$('result').hidden) unlock(); }, 650); }, quick);
+}
+// The chest's own screen. Opened, it shows what was inside.
+export function chest(c, open = false) {
+  const p = POWERUPS.find((q) => q.id === c.item); show('loot'); $('loot').classList.toggle('open', open);
+  text('xHead', !open ? 'Treasure chest!' : p.ultimate ? 'Wow! A Big Crunch!' : 'You found treasure!'); text('xGo', open ? 'Take it' : 'Open it');
+  $('xWin').innerHTML = open ? `<div><gem-ico class="spin"></gem-ico><b>${c.gems} gems</b></div><div class="${p.ultimate ? 'big' : ''}"><svg><use href="#p-${p.id}"/></svg><b>${p.name}</b></div>` : '';
+}
+// A small sign at the side when a mission is done. With no text, clears them.
+export function done(msg) {
+  const box = $('did'); if (!msg) return box.replaceChildren();
+  const e = document.createElement('div'); e.className = 'sign green'; e.innerHTML = '<svg class="pz"><use href="#tick"/></svg><span></span>'; e.lastChild.textContent = msg; box.append(e); if (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => e.classList.add('bye'), 2400); setTimeout(() => e.remove(), 2750);
 }
 let tt;
-export function toast(msg, color = 'green', ms = 1600) { const e = $('toast'); e.className = 'sign ' + color; e.textContent = msg; e.hidden = true; void e.offsetWidth; e.hidden = false; clearTimeout(tt); tt = setTimeout(() => (e.hidden = true), ms); }
+export function toast(msg, color = 'green', ms = 1600) { const e = $('toast'); e.className = `sign ${color}${e.classList.contains('up') ? ' up' : ''}`; e.textContent = msg; e.hidden = true; void e.offsetWidth; e.hidden = false; clearTimeout(tt); tt = setTimeout(() => (e.hidden = true), ms); }
 export const hint = (m) => { $('hint').hidden = !m; if (m) text('hint', m); };
 export { MAX_LV };

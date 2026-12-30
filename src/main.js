@@ -6,6 +6,10 @@ import { filmGem } from './view/gem.js';
 import { Fx } from './view/fx.js';
 import { Boosts } from './view/boosts.js';
 import { Pickups, coinTint } from './view/coins.js';
+import { Finale } from './view/finale.js';
+import { Workshop } from './view/workshop.js';
+import { Chest } from './view/chest.js';
+import { hurry } from './ui/payday.js';
 import { Ultimate, Loot } from './view/ultimate.js';
 import { LEVELS, TIER, POWERUPS, CAR_TIERS, SLING_TIERS, MONEY_TIERS, carStats } from './sim/config.js';
 import { makeWorld } from './sim/world.js';
@@ -30,7 +34,7 @@ let mode = '', world, run, car, sling, pay, time = 0, modeT = 0, acc = 0;
 let pull = 0, aim = 0, drag = null, steerPt = null, keys = {}, charging = false;
 const holder = new THREE.Group(); stage.scene.add(holder);
 const boosts = new Boosts(stage.scene, holder);
-const ult = new Ultimate(), loot = new Loot(stage.scene), pickups = new Pickups(stage.scene), calm = matchMedia('(prefers-reduced-motion: reduce)');
+const ult = new Ultimate(), loot = new Loot(stage.scene), pickups = new Pickups(stage.scene), finale = new Finale(stage, fx), shop = new Workshop(stage.scene, fx), chest = new Chest(stage.scene.environment), calm = matchMedia('(prefers-reduced-motion: reduce)');
 stage.puff = (x, y, z, big) => fx.one(x, y, z, Math.random() - 0.5, big ? 16 : 5, 0, big ? 1 : 0.55, 1, Math.random() < 0.7 ? '#ffffff' : '#ffd9b0', -1);
 const pos = new THREE.Vector3(), prev = { x: 0, y: 0, z: 0, head: 0 }, camPos = new THREE.Vector3(0, 14, -14), look = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 const bf = new THREE.Vector3(), br = new THREE.Vector3(), bu = new THREE.Vector3(), bm = new THREE.Matrix4(), tq = new THREE.Quaternion();
@@ -38,9 +42,12 @@ let markN = 0, beat = false, wasAir = false, lastPull = 0, shake = 0, spin = 0, 
 const COLORS = ['#ffc917', '#d6232b', '#0b4ea2', '#ffffff', '#00a05a'];
 
 function setMode(m) {
+  if (m !== 'garage') shop.clear(); away(false);
   mode = m; modeT = 0; steerPt = null; drag = null; charging = false;
   show('garage', m === 'garage'); if (m === 'fling') ui.tray(save, run); show('hud', m === 'run' || m === 'fling'); show('result', false); show('meter', m !== 'garage'); hint(''); aimHint();
 }
+// The garage signs step aside while something new is shown off.
+function away(on) { $('garage').classList.toggle('away', on); $('toast').classList.toggle('low', on); $('toast').classList.remove('up'); }
 function dress() {
   const r = cur(save);
   if (car) holder.remove(car.group); car = buildCar(r.car); car.group.traverse((o) => { if (o.isMesh && o !== car.flame) o.castShadow = o.material.transparent !== true; }); holder.add(car.group);
@@ -48,26 +55,35 @@ function dress() {
   coinTint(stage.coinM.material, ui.COIN[Math.min(6, Math.floor(save.money / TIER))]);
 }
 function loadLevel() {
-  prepare(LEVELS[save.level].id); world = makeWorld(LEVELS[save.level]); sling = null; stage.load(world); dress();
+  shop.clear(); finale.stop(); prepare(LEVELS[save.level].id); world = makeWorld(LEVELS[save.level]); sling = null; stage.load(world); dress();
 }
 const aimHint = () => $('hint').classList.toggle('high', mode === 'aim');
 function toGarage() {
   if (incoming) { const s = incoming; incoming = null; if (ahead(s, save)) { save = s; loadLevel(); toast('Progress loaded', 'green'); } }
+  if (finale.stop()) dress(); shop.clear(); chest.stop(); show('loot', false);
   const r = cur(save); setMode('garage'); music('garage'); hum(); stretch(0); run = null; pull = aim = 0; spin = 0; coast = 0;
-  pos.set(0, world.T.height(0, 0), 0); stage.resetRun(r.gems); stage.setBest(r.best); holder.quaternion.identity(); car.body.rotation.set(0, 0, 0); car.body.position.set(0, 0, 0); car.flame.visible = false;
+  pos.set(0, world.T.height(0, 0), 0); stage.resetRun(r.gems); stage.setBest(r.best); holder.quaternion.identity(); car.group.rotation.set(0, 0, 0); car.group.position.set(0, 0, 0); car.body.rotation.set(0, 0, 0); car.body.position.set(0, 0, 0); car.flame.visible = false;
   camPos.set(9, pos.y + 5, 9); look.set(0, pos.y, 1); deal(save); ui.garage(save, on);
   nudge();
 }
+// A treasure chest: the results step aside, it drops in, and a tap opens it. then() runs once the prize is taken.
+let taken = null;
+function openChest(prizes, then) {
+  ui.chest(prizes); chest.start({ sfx, calm: calm.matches, open: () => { ui.chest(prizes, true); if (prizes.item === 'nova') { sfx.star(); shake = 1; } } });
+  taken = () => { taken = null; chest.stop(); show('loot', false); sfx.tap(); then(); };
+}
+$('loot').addEventListener('pointerdown', (e) => { if (!e.target.closest('button')) chest.tap(); });
+$('xGo').onclick = () => { if (chest.p < 0) chest.tap(); else if (chest.p > 1.1) taken?.(); };
+$('result').addEventListener('pointerdown', (e) => { if (!e.target.closest('button')) hurry(); });
 const on = {
   buy(k) {
-    unlock(); if (!buy(save, k)) return sfx.no();
-    const lv = levelOf(save, k); store(); sfx.buy(); squash = 1;
-    if (k !== 'money') dress(); else coinTint(stage.coinM.material, ui.COIN[Math.min(6, Math.floor(lv / TIER))]);
+    if (shop.busy) return; unlock(); if (!buy(save, k)) return sfx.no();
+    const lv = levelOf(save, k); store(); sfx.buy(); squash = 1; const color = ui.COIN[Math.min(6, Math.floor(lv / TIER))]; if (k === 'money') coinTint(stage.coinM.material, color);
     if (lv % TIER === 0) {
       const n = lv / TIER, name = { sling: SLING_TIERS, car: CAR_TIERS, money: MONEY_TIERS }[k][n];
-      sfx.tier(); toast(k === 'money' ? `${name} coins: 25% more pay` : `New: ${name}!`, { sling: 'orange', car: 'blue', money: 'green' }[k], 1800);
-      fx.burst(k === 'sling' ? 2.5 : 0, pos.y + 2.5, k === 'sling' ? 2.6 : 0, 60, COLORS, 7, 0.3);
-    }
+      const ta = () => { if (k !== 'money') dress(); if (mode !== 'garage') return; sfx.tier(); toast(k === 'money' ? `${name} coins: 25% more pay` : `New: ${name}!`, { sling: 'orange', car: 'blue', money: 'green' }[k], 1800); $('toast').classList.toggle('low', shop.busy); for (const s of k === 'sling' ? [-3, 3] : [0]) fx.burst(s, pos.y + 2.5, k === 'sling' ? 2.6 : 0, 50, COLORS, 8, 0.3); squash = 1; if (!calm.matches) { $('glare').className = ''; void $('glare').offsetWidth; $('glare').className = 'go soft'; } };
+      if (calm.matches) ta(); else { sfx.crank(0); away(true); shop.reveal(k, pos, ta, color); }
+    } else { if (k !== 'money') dress(); if (!calm.matches) shop.fix(k, pos, sling, orbit, color, sfx); }
     ui.garage(save, on);
   },
   travel(i) { if (i === save.level) return; unlock(); if (travel(save, i)) { sfx.tap(); store(); loadLevel(); toGarage(); toast(LEVELS[i].name, 'green', 1500); } },
@@ -116,6 +132,7 @@ function fire() { if (mode === 'run' && run.fire()) { hint(''); } }
 const T = $('touch');
 T.addEventListener('pointerdown', (e) => {
   unlock(); try { T.setPointerCapture(e.pointerId); } catch {}
+  if (mode === 'garage') { if (shop.busy) shop.end(); } else if (mode === 'outro') finale.skip();
   if (mode === 'aim') drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   else if (mode === 'run' || mode === 'fling') steerPt = { id: e.pointerId, x: e.clientX };
 });
@@ -144,7 +161,7 @@ function release() {
 const told = new Set(); let missT = 0;
 function missions(dt) {
   if ((missT += dt) < 0.25) return; missT = 0;
-  for (const m of save.missions.list) if (!told.has(m) && progress(m, run) >= m.n) { told.add(m); sfx.quest(); toast(`Mission done: ${missionText(m)}`, 'green', 1700); fx.burst(pos.x, pos.y + 2.5, pos.z, 26, COLORS, 7, 0.3, run.speed); }
+  for (const m of save.missions.list) if (!told.has(m) && progress(m, run) >= m.n) { told.add(m); sfx.quest(); ui.done(missionText(m)); fx.burst(pos.x, pos.y + 2.5, pos.z, 14, COLORS, 7, 0.25, run.speed); }
 }
 function events() {
   for (const e of run.events) {
@@ -174,8 +191,8 @@ function events() {
     if (e.t === 'chute') { sfx.chute(); toast('Wheee!', 'blue', 900); }
     if (e.t === 'skip') { sfx.skip(); fx.burst(x, y + 0.4, z, 34, [stage.th.water, '#ffffff'], 7, 0.4, run.speed * 0.5, 12); }
     if (e.t === 'rocket') sfx.rocket(); if (e.t === 'rocket') shake = Math.max(shake, 0.5);
-    if (e.t === 'splash') { sfx.splash(); shake = 0.6; fx.burst(x, y + 0.6, z, 90, [stage.th.water, '#ffffff', stage.th.water], 9, 0.5, 2, 14, 1.3); toast(LEVELS[save.level].lava ? 'Sizzle!' : 'Splash!', LEVELS[save.level].lava ? 'orange' : 'blue'); }
-    if (e.t === 'crash') { sfx.crash(); shake = 1.4; fx.burst(x, y + 1.5, z + 1, 70, ['#3a3a40', '#ff8a1f', '#c23b2e', '#ddd'], 11, 0.6, -4); }
+    if (e.t === 'splash') { sfx.splash(); shake = 0.6; fx.burst(x, y + 0.6, z, 90, [stage.th.water, '#ffffff', stage.th.water], 9, 0.36, 2, 14, 1.3); toast(LEVELS[save.level].lava ? 'Sizzle!' : 'Splash!', LEVELS[save.level].lava ? 'orange' : 'blue'); }
+    if (e.t === 'crash') { sfx.crash(); shake = 1.4; fx.burst(x, y + 1.5, z + 1, 70, ['#3a3a40', '#ff8a1f', '#c23b2e', '#ddd'], 11, 0.42, -4); }
     if (e.t === 'finish') { sfx.win(); toast('Finish!', 'red', 2400); coast = Math.min(60, run.air ? run.vh : run.v); for (let i = -3; i <= 3; i++) fx.burst(i * 8, y + 5, z + 14, 26, COLORS, 10, 0.45, coast * 0.5, 7, 2.2); }
   }
   run.events.length = 0;
@@ -200,16 +217,22 @@ function frame(dt) {
       time += dt; const up = ult.world(dt, pos, camPos, look, run.head); holder.position.set(pos.x, pos.y + up, pos.z); holder.rotateY(dt * 1.4 * Math.min(1, ult.t)); fov = 58;
       for (let i = 0; i < 3; i++) { const a = Math.random() * 6.283, r = 3 + Math.random() * 4; fx.one(pos.x + Math.cos(a) * r, pos.y + 0.4, pos.z + Math.sin(a) * r, 0, 5 + Math.random() * 6, 0, 0.22, 0.8, ['#9fd8ff', '#ffffff', '#c9a0ff'][i], -6); }
       shake *= Math.exp(-6 * dt); shake = Math.max(shake, ult.t * 0.12); cam.position.copy(camPos).add(v1.set(Math.random() - 0.5, Math.random() - 0.5, 0).multiplyScalar(shake * 0.6)); cam.fov = fov; cam.updateProjectionMatrix(); cam.lookAt(look);
-      fx.update(dt); stage.update(pos, time, dt, run.taken, run.t); stage.render(); return;
+      fx.update(dt, cam.position); stage.update(pos, time, dt, run.taken, run.t); stage.render(); return;
     }
     if (ult.film(dt, () => sfx.novaGo())) blast();
     return;
   }
-  time += dt; modeT += dt; const H = world.T.height;
+  const real = dt, H = world.T.height;
+  if (mode === 'outro') dt *= finale.pace(); // the finish and the crashes play in slow motion
+  else if (mode === 'run' && !calm.matches && !(run.nova > 0) && LEVELS[save.level].length - run.dist < run.speed * 0.2) dt *= 0.35; // and so does the last moment before the line
+  time += dt; modeT += dt;
   if (mode === 'garage') {
     orbit += dt * 0.22; const narrow = innerWidth < innerHeight;
     const R = narrow ? 13 : 10.5; v1.set(Math.sin(orbit) * R, pos.y + 4.2, 1.2 + Math.cos(orbit) * R); camPos.lerp(v1, 1 - Math.exp(-3 * dt)); look.lerp(v2.set(0, pos.y + (narrow ? 0 : 0.2), 1), 1 - Math.exp(-6 * dt)); fov = lerp(fov, 50, 0.1);
     sling.stretch(0, 0.9, -4.6 + 0.0);
+    const w = shop.update(dt); sling.group.scale.setScalar(w.grow); sling.group.visible = !(shop.busy && shop.k !== 'sling'); holder.quaternion.setFromAxisAngle(v1.set(0, 1, 0), w.yaw);
+    if (shop.busy) { const big = shop.k === 'sling', D = (big ? 14.5 : 9.2) * (narrow ? 1.45 : 1); v1.set(Math.sin(orbit) * D, pos.y + (big ? 4.6 : 3.4), (big ? 2.2 : 0) + Math.cos(orbit) * D); camPos.lerp(v1, 1 - Math.exp(-7 * dt)); look.lerp(v2.set(0, pos.y + (big ? 2.4 : 0.9), big ? 2 : 0), 1 - Math.exp(-9 * dt)); }
+    else if ($('garage').classList.contains('away')) away(false);
   } else if (mode === 'aim') {
     if (charging) pull = Math.min(1, pull + dt * 1.1);
     if (charging) aim = clamp(aim + ((keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0)) * dt, -1, 1);
@@ -252,15 +275,17 @@ function frame(dt) {
       $('rocket').className = 'round' + (run.rockets < 1 ? ' off' : run.stall > 0 ? ' now' : ''); $('wheel').firstElementChild.style.transform = `translateX(${-run.aim / MAX_TURN * 100}px)`;
       run.spare = (save.items.chili > 0 && !run.used.chili) || (save.items.nova > 0 && !run.used.nova); ui.tray(save, run);
       if (run.stall > 0.1 && run.rockets > 0) hint('Fire your rocket!'); else if (run.stall > 0.1 && run.spare) hint(save.items.nova > 0 && !run.used.nova ? 'Swallow the solar system!' : 'Eat your chili pepper!'); else if (save.runs < 4 && rough && run.t > 3) hint('The road is faster'); else if (run.t > 4 || save.runs >= 3) hint('');
-      if (run.done) { mode = 'outro'; modeT = 0; pickups.clear(); hint(''); show('hud', false); pay = settle(save, run); store(); hum(); music(run.finished ? 'won' : 'lost', LEVELS[save.level].id); if (run.why === 'stop') sfx.sad(); car.flame.visible = false; }
+      if (run.done) { mode = 'outro'; modeT = 0; pickups.clear(); hint(''); show('hud', false); pay = settle(save, run); store(); hum(); music(run.finished ? 'won' : 'lost', LEVELS[save.level].id); if (run.why === 'stop') sfx.sad(); car.flame.visible = false; ui.done(); finale.start(run, car, holder, pos, camPos, calm.matches); if (finale.on) { show('meter', false); $('toast').classList.add('up'); } if (run.finished) { spin = run.head; sfx.cheer(); } }
     } else {
-      if (run.finished) { coast *= Math.exp(-0.8 * dt); pos.z += coast * dt; pos.x *= 1 - 0.3 * dt; const g = H(pos.x, pos.z); pos.y = Math.max(g, pos.y - 12 * dt); pose(0, (H(pos.x, pos.z + 1) - g), 0, dt); wheels(coast * dt, 0); }
-      if (run.why === 'water') { const w = world.T.waterAt(pos.x, pos.z); pos.y = Math.max(w - 1.1, pos.y - dt * 1.3); pose(run.head, 0.5 * Math.min(1, modeT), 0.15, dt, 3); if (Math.random() < dt * 20) fx.one(pos.x + Math.random() * 2 - 1, w, pos.z + Math.random() * 2 - 1, 0, 1.5, 0, 0.25, 0.7, '#ffffff', -1); }
-      if (run.why === 'wreck' && spin < 1) { spin = Math.min(1, spin + dt * 1.5); car.body.rotation.x = -Math.sin(spin * 3.14) * 0.9; car.body.rotation.z = spin * 0.35; car.body.position.y = Math.sin(spin * 3.14) * 1.6; }
-      if (run.why === 'wreck' && Math.random() < dt * 14) fx.one(pos.x, pos.y + 1.6, pos.z + 1, Math.random() - 0.5, 2.5, 0, 0.8, 1.3, '#55565c', -2);
-      if (modeT > (run.finished ? 2.6 : run.why === 'wreck' || run.why === 'water' ? 1.7 : 0.7) && $('result').hidden) {
-        if (!run.finished) sfx.payout();
-        ui.result(save, pay, run, { back: toGarage, next() { on.travel(save.level + 1); } });
+      finale.update(real, dt, time, car, pos, H, sfx);
+      if (run.finished) { // Roll on down the road past the crowd, and stop within 50 m however fast it was.
+        coast -= coast * Math.min(1, Math.max(0.8, run.speed / 46) * dt); pos.z += coast * dt; pos.x += (world.T.roadX(pos.z) - pos.x) * Math.min(1, 1.2 * dt); spin *= Math.exp(-3 * dt);
+        const g = H(pos.x, pos.z), w = finale.yaw; pos.y = Math.max(g, pos.y - 12 * dt); pose(spin + w, (H(pos.x + Math.sin(spin + w), pos.z + Math.cos(spin + w)) - g), 0, dt, w ? 60 : 14); wheels(coast * dt, 0);
+      }
+      if (run.why === 'water') { const w = world.T.waterAt(pos.x, pos.z); pos.y = Math.max(w - 1.1, pos.y - dt * 1.3); pose(run.head, 0.5 * Math.min(1, modeT), 0.15, dt, 3); }
+      if (finale.ready && $('result').hidden) {
+        show('meter', false); $('toast').hidden = true;
+        ui.result(save, pay, run, { back: toGarage, next() { on.travel(save.level + 1); }, chest: openChest }, calm.matches);
       }
     }
     // Chase camera
@@ -269,6 +294,7 @@ function frame(dt) {
     camPos.x += (v1.x - camPos.x) * kx; camPos.y += (v1.y - camPos.y) * kx; camPos.z = mode === 'run' && modeT + (run.t || 0) < 0.6 ? camPos.z + (v1.z - camPos.z) * (1 - Math.exp(-9 * dt)) : v1.z + (camPos.z - v1.z) * (1 - kz);
     camPos.y = Math.max(camPos.y, H(camPos.x, camPos.z) + 1.8);
     v2.set(pos.x + Math.sin(hd) * 9, pos.y + 1.6, pos.z + 11); look.x += (v2.x - look.x) * kx; look.y += (v2.y - look.y) * kx; look.z = v2.z; fov = lerp(fov, 58 + clamp(sp * 0.32, 0, 22) + (nova ? 26 : mode === 'run' && run.burn > 0 ? 8 : 0), 1 - Math.exp(-4 * dt));
+    if (mode === 'outro' && finale.on) { finale.camera(camPos, look, pos, H, run.why === 'water' ? world.T.waterAt(pos.x, pos.z) : undefined); fov = lerp(fov, 52, 1 - Math.exp(-4 * real)); }
     ui.meter(LEVELS[save.level], run.dist, mode === 'run' ? cur(save).best : Math.max(pay.old, 0), markN);
     if (run.t > 0.4) sling.stretch(0, 0.9, 0.4 + Math.sin(run.t * 26) * Math.exp(-run.t * 2.5));
   }
@@ -276,7 +302,7 @@ function frame(dt) {
   holder.position.copy(pos); shake *= Math.exp(-6 * dt);
   cam.position.copy(camPos); if (shake > 0.01) cam.position.add(v1.set(Math.random() - 0.5, Math.random() - 0.5, 0).multiplyScalar(shake * 0.8));
   if (Math.abs(cam.fov - fov) > 0.02) { cam.fov = fov; cam.updateProjectionMatrix(); }
-  cam.lookAt(look); pickups.update(dt, cam); boosts.update(dt, time, run, pos, car, fx); loot.update(dt, time, run, pos, holder, car); fx.update(dt); stage.update(pos, time, dt, run?.taken, run && !run.done ? run.t : time); stage.render();
+  cam.lookAt(look); chest.update(real); pickups.update(dt, cam); boosts.update(dt, time, run, pos, car, fx); loot.update(dt, time, run, pos, holder, car); fx.update(dt, cam.position); stage.update(pos, time, dt, run?.taken, run && !run.done ? run.t : time); stage.render(chest.on ? chest : null);
 }
 const size = () => stage.resize(innerWidth, innerHeight); addEventListener('resize', size); size();
 let lastT = 0; const loop = (t) => { requestAnimationFrame(loop); const raw = (t - lastT) / 1000; lastT = t; const dt = Math.min(raw, 0.05); if (dt <= 0) return; if (raw < 0.2) stage.watch(raw); frame(dt); };
@@ -284,5 +310,5 @@ let lastT = 0; const loop = (t) => { requestAnimationFrame(loop); const raw = (t
 Promise.race([document.fonts.load('900 40px Overpass'), new Promise((r) => setTimeout(r, 1500))]).catch(() => {}).then(() => {
   loadLevel(); toGarage(); requestAnimationFrame((t) => { lastT = t; loop(t); });
   connect(save, (s) => { incoming = s; if (mode === 'garage') toGarage(); }, showPlace, (theirs, mine, pick) => { ui.twoSaves(theirs, mine, (m) => { sfx.tap(); show('two', false); pick(m); }); show('two'); });
-  if (import.meta.env.DEV) window.game = { get save() { return save; }, get run() { return run; }, get mode() { return mode; }, audio: audioDebug, heard, use, stage, frame, on, store, setSave(f) { f(save); store(); loadLevel(); toGarage(); }, set cam(v) { camPos.set(...v); } };
+  if (import.meta.env.DEV) window.game = { chest, finale, shop, get save() { return save; }, get run() { return run; }, get mode() { return mode; }, audio: audioDebug, heard, use, stage, frame, on, store, setSave(f) { f(save); store(); loadLevel(); toGarage(); }, set cam(v) { camPos.set(...v); } };
 });

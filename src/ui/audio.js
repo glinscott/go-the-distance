@@ -103,7 +103,7 @@ export function drive({ speed = 0, air = false, burn = false, rough = false, tie
 export function stretch(pull, moving) { if (!live) return; const q = live; ease('tF', q.ten.frequency, 55 * 2 ** (pull * 1.6), 0.05); ease('tC', q.tenF.frequency, 180 + pull * 900, 0.06); ease('tG', q.tenG.gain, pull > 0.03 ? 0.03 + pull * 0.13 : 0, 0.06); ease('cR', q.creak.s.playbackRate, 0.4 + pull * 0.9, 0.08); ease('cG', q.creak.g.gain, moving ? 0.5 : 0, moving ? 0.03 : 0.12); }
 
 // ---- effects
-const VOL = { tap: 0.35, coin: 0.4, gem: 0.75, sling: 0.85, rocket: 0.85, jump: 0.45, land: 0.7, bump: 0.75, smash: 0.75, crash: 0.95, splash: 0.85, buy: 0.7, no: 0.5, payout: 0.55, record: 0.75, sad: 0.6, tier: 0.8, win: 0.95, boing: 0.7, chili: 0.9, chute: 0.75, star: 0.85, flag: 0.8, boo: 0.75, boost: 0.8, geyser: 0.85, quest: 0.75, nova: 1, novaGo: 1 };
+const VOL = { tap: 0.35, coin: 0.4, gem: 0.75, sling: 0.85, rocket: 0.85, jump: 0.45, land: 0.7, bump: 0.75, smash: 0.75, crash: 0.95, splash: 0.85, buy: 0.7, no: 0.5, payout: 0.55, record: 0.75, sad: 0.6, tier: 0.8, win: 0.95, boing: 0.7, chili: 0.9, chute: 0.75, star: 0.85, flag: 0.8, boo: 0.75, boost: 0.8, geyser: 0.85, quest: 0.75, crank: 0.55, drop: 0.85, open: 0.95, cheer: 0.7, quack: 0.7, nova: 1, novaGo: 1 };
 export const heard = []; // for tools/film.js, which puts the sound on videos
 function hit(n, vol = 1, rate = 1) { if (import.meta.env?.DEV) heard.push([n, vol, rate, performance.now()]); const b = fx[n]; if (!A || !b || !pref.sound) return; const s = A.createBufferSource(), g = A.createGain(); s.buffer = b.buf; s.playbackRate.value = rate; g.gain.value = (VOL[n] * vol) / Math.max(0.25, b.peak); s.connect(g).connect(fxBus); s.start(); return { s, g }; }
 let film = null;
@@ -118,6 +118,7 @@ export const sfx = {
   crash() { hit('crash'); duck(0.12, 1.4); }, splash() { hit('splash'); duck(0.25, 0.9); }, buy() { hit('buy', 1, key()); }, no() { hit('no'); }, payout() { hit('payout', 1, key()); }, sad() { hit('sad', 1, key()); },
   boing() { hit('boing', 1, vary(0.04)); }, chili() { hit('chili', 1, key()); duck(0.5, 0.8); }, chute() { hit('chute', 1, key()); }, star() { hit('star', 1, key()); duck(0.35, 1.4); }, flag() { hit('flag', 1, key()); duck(0.5, 0.8); }, skip() { hit('splash', 0.45, vary(0.1) * 1.5); },
   boo() { hit('boo', 1, vary(0.06)); duck(0.5, 0.6); }, boost() { hit('boost', 1, key()); }, geyser() { hit('geyser', 1, vary(0.05)); duck(0.55, 0.5); }, quest() { hit('quest', 1, key()); duck(0.5, 0.7); },
+  crank(i = 0) { hit('crank', 1, 0.94 + i * 0.09); }, drop() { hit('drop'); duck(0.5, 0.6); }, open() { hit('open', 1, key()); duck(0.15, 2.2); }, cheer() { hit('cheer'); }, quack() { hit('quack', 1, vary(0.06)); },
   nova() { film = hit('nova'); duck(0.0001, 13); }, novaGo() { if (film) { glide(film.g.gain, 0, 0.03); film.s.stop(A.currentTime + 0.3); film = null; } hit('novaGo'); duck(0.12, 2.6); },
   record() { hit('record', 1, key()); duck(0.45, 1); }, tier() { hit('tier', 1, key()); duck(0.15, 1.9); }, win() { hit('win', 1, key()); duck(0.06, 5.6); },
 };
