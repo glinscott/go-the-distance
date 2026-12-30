@@ -51,7 +51,7 @@ function toGarage() {
   const r = cur(save); setMode('garage'); music('garage'); hum(); stretch(0); run = null; pull = aim = 0; spin = 0; coast = 0;
   pos.set(0, world.T.height(0, 0), 0); stage.resetRun(r.gems); stage.setBest(r.best); holder.quaternion.identity(); car.body.rotation.set(0, 0, 0); car.body.position.set(0, 0, 0); car.flame.visible = false;
   camPos.set(9, pos.y + 5, 9); look.set(0, pos.y, 1); ui.garage(save, on);
-  if (place === 'device' && (inFrame || loose) && !warned && (loose || save.runs > 0)) { warned = true; $('kSay').textContent = ''; show('risk'); }
+  nudge();
 }
 const on = {
   buy(k) {
@@ -95,7 +95,8 @@ if (loose) {
   $('kWhy').textContent = 'The home screen game starts fresh. To bring this game along, copy its save code, then load it from Cheats over there.';
 }
 if (import.meta.env.PROD && !inFrame && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {}); // lets the game open with no internet
-function showPlace(w) { place = w; const risky = w === 'device' && (inFrame || loose), e = $('where'); e.textContent = w === 'wait' ? 'Connecting' : w === 'account' ? 'Saved to your account' : !risky ? 'Saved on this device' : loose ? 'Add to home screen' : 'Sign in to save'; e.className = risky ? 'risky' : ''; e.disabled = !risky; }
+function nudge() { if (place === 'device' && !warned && mode === 'garage' && (loose || (inFrame && save.runs > 0))) { warned = true; $('kSay').textContent = ''; show('risk'); } }
+function showPlace(w) { place = w; if (loose) nudge(); const risky = w === 'device' && (inFrame || loose), e = $('where'); e.textContent = w === 'wait' ? 'Connecting' : w === 'account' ? 'Saved to your account' : !risky ? 'Saved on this device' : loose ? 'Add to home screen' : 'Sign in to save'; e.className = risky ? 'risky' : ''; e.disabled = !risky; }
 $('where').onclick = () => { sfx.tap(); $('kSay').textContent = ''; show('risk'); };
 $('rocket').onclick = null; $('rocket').addEventListener('pointerdown', (e) => { e.stopPropagation(); fire(); });
 $('quit').onclick = () => { if (run && !run.done) run.end('stop'); };
