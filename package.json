@@ -1,0 +1,22 @@
+{
+  "name": "go-the-distance",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host --port 5180",
+    "build": "vite build",
+    "release": "tools/release.sh",
+    "record": "node tools/record.js",
+    "bot": "node tools/tune.js",
+    "test": "node --test tools/test-save.js tools/test-music.js tools/test-steer.js tools/test-powerups.js"
+  },
+  "dependencies": {
+    "@fontsource/overpass": "^6.0.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

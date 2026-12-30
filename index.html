@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Go the Distance</title>
+<meta name="claude:search" content="A low-poly 3D driving game. Launch a busted car from a slingshot, steer along a winding road over hills, bridges and jumps, dodge trees, fences and houses, fire one rocket, and spend your winnings on slingshot, car and money upgrades across five themed levels. Built for iPad touch; plays with a keyboard too. Similar to launch-and-upgrade games.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Go the Distance">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#00693e">
+<link rel="apple-touch-icon" href="./icon-180.png">
+<link rel="icon" type="image/png" href="./icon-192.png">
+<link rel="manifest" href="./manifest.webmanifest">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="touch"></div>
+
+<section id="meter" class="sign green" hidden>
+  <div class="mrow"><b id="mName"></b><b id="mLeft"></b></div>
+  <div class="bar"><i id="mFill"></i><span id="mTicks"></span><em id="mBest" title="Your record"></em>
+    <svg id="mCar" viewBox="0 0 48 28" aria-hidden="true"><path d="M3 19v-6l8-2 6-8h15l7 8 6 2v6z" fill="#ffc917" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><circle cx="13" cy="20" r="5.5" fill="#1b1d22" stroke="#fff" stroke-width="2.5"/><circle cx="35" cy="20" r="5.5" fill="#1b1d22" stroke="#fff" stroke-width="2.5"/></svg>
+    <svg id="mFlag" viewBox="0 0 30 40" aria-hidden="true"><path d="M4 2v36" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M6 3h22v18H6z" fill="#fff"/><path d="M6 3h7.300v6H6zM20.600 3H28v6h-7.400zM13.300 9h7.300v6h-7.300zM6 15h7.300v6H6zM20.600 15H28v6h-7.400z" fill="#15161a"/></svg>
+  </div>
+</section>
+
+<section id="hud" hidden>
+  <div id="dist"><b id="dNum">0</b><span>m</span></div>
+  <div id="speed"><b id="sNum">0</b><span id="sUnit">km/h</span></div>
+  <div id="purse"><svg class="ico"><use href="#coin"/></svg><b id="cNum">0</b></div>
+  <button id="quit" class="sign plain">End run</button>
+  <button id="rocket" class="round" aria-label="Fire rocket"><svg viewBox="0 0 48 48"><path d="M24 3c7 5 10 13 9 23l5 6v8l-8-4H18l-8 4v-8l5-6C14 16 17 8 24 3z" fill="#fff"/><circle cx="24" cy="18" r="4.500" fill="#d6232b"/><path d="M19 39h10l-5 8z" fill="#ffc917"/></svg><b id="rNum"></b></button>
+  <div id="tray" aria-label="Power-ups"></div>
+  <div id="wheel"><i></i></div>
+</section>
+
+<div id="hint" class="sign yellow" hidden></div>
+<div id="toast" class="sign" hidden></div>
+
+<section id="garage" hidden>
+  <header>
+    <div class="plate"><svg class="ico"><use href="#coin"/></svg><b id="cash"></b></div>
+    <button id="gemBtn" class="plate gem"><gem-ico class="spin"></gem-ico><b id="gems"></b><span id="own">Gem shop</span></button>
+    <nav id="levels" aria-label="Levels"></nav>
+  </header>
+  <footer>
+    <div id="ups"></div>
+    <button id="go" class="sign red"><b>Race</b><span id="goSub"></span></button>
+  </footer>
+  <div id="tiny"><button id="where"></button><button id="music"></button><button id="mute"></button><button id="cheat"><svg class="ico"><use href="#star"/></svg><span>Cheats</span></button><button id="reset"><svg class="ico"><use href="#again"/></svg><span>Start over</span></button></div>
+</section>
+
+<section id="result" class="veil" hidden><div class="sign green card"><h1 id="rTitle"></h1><p id="rSub"></p><dl id="rRows"></dl><div id="rTotal"></div><div id="rNote"></div><div class="btns" id="rBtns"></div></div></section>
+
+<section id="tree" class="veil" hidden><div class="sign blue card wide"><div class="mrow"><h1>Gem shop</h1><div class="plate gem"><gem-ico class="spin"></gem-ico><b id="gems2"></b></div></div><p>Earn a gem for each new 10% of a level, 5 the first time you finish one and 3 each time after. Each level also has 3 to find along the road.</p><h2 class="sec">Power-ups <small>Each works once. Tap its button during a run.</small></h2><div id="items"></div><h2 class="sec">Upgrades <small>Yours to keep, on every level.</small></h2><div id="branches"></div><div class="btns"><button id="treeX" class="sign plain">Back to garage</button></div></div></section>
+
+<section id="cheats" class="veil" hidden><div class="sign blue card wide"><h1>Cheat menu</h1><p>Set anything you like to catch up. Nothing changes until you press Save changes.</p><div id="cForm"></div><div class="btns"><button id="cSave" class="sign red">Save changes</button><button id="cNo" class="sign plain">Cancel</button></div><h2>Save code</h2><p>Copy this code somewhere safe, such as Notes. Paste it here on any device to get this game back.</p><label class="code"><span>Your code, or one to load</span><textarea id="cCode" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label><p id="cSay" role="status"></p><div class="btns"><button id="cCopy" class="sign plain">Copy my code</button><button id="cLoad" class="sign plain">Load this code</button></div></div></section>
+
+<section id="risk" class="veil" hidden><div class="sign orange card"><h1 id="kHead">Sign in to keep your game</h1><p id="kHow">Tap <b>Sign in</b> in the bar above the game, at the top right. After that, your progress saves to your Claude account by itself.</p><p id="kWhy">Until then, this device may forget your game when the app closes. If you can't sign in, copy your save code into Notes and load it later from Cheats.</p><p id="kSay" role="status"></p><div class="btns"><button id="kCopy" class="sign red">Copy save code</button><button id="kNo" class="sign plain">Keep playing</button></div></div></section>
+
+<section id="two" class="veil" hidden><div class="sign blue card"><h1>Which game is yours?</h1><p>Your account and this device have different games. Pick the one to keep playing.</p><div class="btns" id="twoBtns"></div></div></section>
+
+<section id="ask" class="veil" hidden><div class="sign orange card"><h1>Start over?</h1><p>This erases your cash, gems, upgrades and levels. It can't be undone.</p><div class="btns"><button id="askYes" class="sign red">Erase everything</button><button id="askNo" class="sign plain">Keep playing</button></div></div></section>
+
+<svg width="0" height="0" style="position:absolute"><symbol id="coin" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="var(--coin,#ffc21a)" stroke="#0004" stroke-width="2"/><circle cx="16" cy="16" r="9.500" fill="none" stroke="#0004" stroke-width="2"/><path d="M16 9v14" stroke="#0007" stroke-width="3.500" stroke-linecap="round"/></symbol>
+<symbol id="i-sling" viewBox="0 0 40 40"><path d="M20 37V24M20 25C11 22 9 15 9 6M20 25c9-3 11-10 11-19" fill="none" stroke="#fff" stroke-width="5.500" stroke-linecap="round"/><path d="M9 9c5 9 17 9 22 0" fill="none" stroke="#ffc917" stroke-width="3" stroke-linecap="round"/><circle cx="20" cy="16" r="4.200" fill="#ffc917"/></symbol>
+<symbol id="i-car" viewBox="0 0 40 40"><path d="M4 27v-7l6-2 5-8h12l6 8 4 2v7z" fill="#fff"/><path d="M14 18l3.500-5H20v5zM22 13h4l3.500 5H22z" fill="var(--c)"/><circle cx="12" cy="28" r="5" fill="#ffc917" stroke="var(--c)" stroke-width="2.500"/><circle cx="29" cy="28" r="5" fill="#ffc917" stroke="var(--c)" stroke-width="2.500"/></symbol>
+<symbol id="i-money" viewBox="0 0 40 40"><path d="M6 27c0 3 6 6 14 6s14-3 14-6v-4H6z" fill="#fff8"/><path d="M6 21c0 3 6 6 14 6s14-3 14-6v-5H6z" fill="#fffc"/><ellipse cx="20" cy="14" rx="14" ry="7" fill="var(--coin,#ffc21a)" stroke="#fff" stroke-width="2.500"/><path d="M20 10.500v7" stroke="#0007" stroke-width="3" stroke-linecap="round"/></symbol>
+<symbol id="p-jump" viewBox="0 0 48 48"><path d="M10 40h28" stroke="#15161a" stroke-width="5" stroke-linecap="round"/><path d="M14 36l20-5-20-6 20-5-20-6" fill="none" stroke="#8d99a6" stroke-width="4.500" stroke-linejoin="round" stroke-linecap="round"/><path d="M24 1l11 11h-7v4h-8v-4h-7z" fill="#00a05a" stroke="#15161a" stroke-width="1.500"/></symbol>
+<symbol id="p-chili" viewBox="0 0 48 48"><path d="M31 10c8 6 9 18 0 26-7 6-17 8-26 5 9-1 14-5 16-12 2-8 2-16 10-19z" fill="#e0201b" stroke="#7d0f17" stroke-width="2"/><path d="M29 13c4 4 5 10 2 16" fill="none" stroke="#ff9a8a" stroke-width="3" stroke-linecap="round"/><path d="M24 13c3-5 9-5 13 0-4 2-9 2-13 0z" fill="#1f8a3b"/><path d="M31 10c0-4 2-7 6-8" fill="none" stroke="#1f8a3b" stroke-width="3.500" stroke-linecap="round"/></symbol>
+<symbol id="p-chute" viewBox="0 0 48 48"><path d="M4 20C5 8 14 3 24 3s19 5 20 17c-3-3-7-3-10 0-3-3-7-3-10 0-3-3-7-3-10 0-3-3-7-3-10 0z" fill="#e23b2e" stroke="#7d0f17" stroke-width="1.500"/><path d="M14 20C15 10 19 4 24 3c5 1 9 7 10 17-3-3-7-3-10 0-3-3-7-3-10 0z" fill="#fff"/><path d="M4 20l18 17M44 20L26 37M14 20l9 16M34 20l-9 16" stroke="#15161a" stroke-width="1.800"/><rect x="17" y="35" width="14" height="9" rx="2.500" fill="#0b4ea2"/></symbol>
+<symbol id="p-star" viewBox="0 0 48 48"><path d="M24 3l6.300 13 14.200 2-10.300 10 2.500 14.200L24 35.500 11.300 42.200 13.800 28 3.500 18l14.200-2z" fill="#ffc917" stroke="#a06f00" stroke-width="2.500" stroke-linejoin="round"/><path d="M19.500 19v6M28.500 19v6" stroke="#15161a" stroke-width="3.200" stroke-linecap="round"/></symbol>
+<symbol id="p-flag" viewBox="0 0 48 48"><path d="M10 45V4" stroke="#15161a" stroke-width="4" stroke-linecap="round"/><path d="M12 5c9-4 17 4 30 0v21c-13 4-21-4-30 0z" fill="#ffc917" stroke="#15161a" stroke-width="2"/><path d="M27 9v13M31 11.500c-2-2-7-2-7.500.8-.4 3.600 7.500 2.400 7.200 6-.4 2.900-6 2.900-7.900.6" fill="none" stroke="#15161a" stroke-width="2.600" stroke-linecap="round"/></symbol>
+<symbol id="star" viewBox="0 0 32 32"><path d="M16 3l4 9 9.500 1-7 6.500 2 9.500-8.500-5-8.500 5 2-9.500-7-6.500 9.500-1z" fill="currentColor"/></symbol>
+<symbol id="note" viewBox="0 0 32 32"><path d="M12 24V7l14-3v17" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M12 11l14-3" stroke="currentColor" stroke-width="3"/><ellipse cx="8.500" cy="24.500" rx="5" ry="4" fill="currentColor"/><ellipse cx="22.500" cy="21.500" rx="5" ry="4" fill="currentColor"/></symbol>
+<symbol id="son" viewBox="0 0 32 32"><path d="M4 12v8h5l8 7V5l-8 7z" fill="currentColor"/><path d="M21 11c3 3 3 7 0 10M25 7c5 5 5 13 0 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
+<symbol id="soff" viewBox="0 0 32 32"><path d="M4 12v8h5l8 7V5l-8 7z" fill="currentColor"/><path d="M21 12l8 8M29 12l-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
+<symbol id="again" viewBox="0 0 32 32"><path d="M8 10a10.500 10.500 0 1 1-2 9" fill="none" stroke="currentColor" stroke-width="3.500" stroke-linecap="round"/><path d="M4 5l3 9 8-4z" fill="currentColor"/></symbol></svg>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
