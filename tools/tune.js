@@ -58,7 +58,7 @@ if (!isMainThread) {
     console.log('N'.padEnd(8) + [0, 5, 10, 15, 20, 25, 30].map((n) => pad(n, 17)).join(''));
     res.forEach((r, i) => console.log(LEVELS[i].id.padEnd(8) + r.map(([a, b, c, t]) => pad(`${Math.round(a * 100)}/${Math.round(b * 100)}/${Math.round(c * 100)} ${Math.round(t)}s`, 17)).join('')));
   } else {
-    const verbose = process.argv.includes('-v'), skills = Object.keys(SKILLS), jobs = [];
+    const verbose = process.argv.includes('-v'), skills = Object.keys(SKILLS).filter((k) => k !== 'kid'), jobs = [];
     for (const skill of skills) for (let seed = 1; seed <= SEEDS; seed++) jobs.push({ skill, seed, packs: process.argv.includes('packs'), log: verbose && skill === 'average' && seed === 1 });
     const res = await pool(jobs);
     res.forEach((r) => r.lines.forEach((l) => console.log(l)));

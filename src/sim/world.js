@@ -11,6 +11,9 @@ export const KINDS = {
   fence: { r: 1.6, h: 1.1, soft: 0.08 },
 };
 
+// Where a ghost is, t seconds into the run.
+export const ghostX = (g, t) => g.x + g.amp * Math.sin(t * g.w + g.ph);
+
 export function makeWorld(level) {
   const T = makeTerrain(level), rnd = makeRng(level.seed * 104729), L = level.length, G = T.ground;
   const coins = [], gems = [], obs = [], scenery = [], tufts = [];
@@ -45,6 +48,11 @@ export function makeWorld(level) {
   for (const c of coins) mark(c.x, c.z, 1.2);
   for (const c of gems) mark(c.x, c.z, 3);
   for (const q of T.ramps) for (let z = q.z0 - 30; z < q.z0 + q.len + 45; z += 5) mark(q.x, z, 4.5);
+
+  // Pads sit on the road, clear of crossings. Ghosts drift from one side of it to the other and back.
+  const pads = [], ghosts = [], rnd2 = makeRng(level.seed * 7001), calm = (z, d) => !wet(z, d) && !T.ramps.some((q) => z > q.z0 - 35 && z < q.z0 + q.len + 45 && Math.abs(q.x - T.roadX(z)) < 9);
+  if (level.pads) for (let z = 130; z < L - 120; z += level.pads.every * (0.7 + rnd2() * 0.6)) { if (!calm(z, 45)) continue; const x = T.roadX(z) + (rnd2() * 2 - 1) * 2.6; pads.push({ kind: level.pads.kind, x, z, y: T.height(x, z) }); mark(x, z, 4); }
+  for (let i = 0; i < (level.ghosts || 0); i++) { const z = 200 + ((L - 320) * (i + rnd2() * 0.7)) / level.ghosts; if (calm(z, 14)) ghosts.push({ kind: 'ghost', x: T.roadX(z), z, amp: 7 + rnd2() * 6, w: 0.7 + rnd2() * 0.6, ph: rnd2() * 6.28, r: 1.2, h: 3 }); }
 
   const add = (kind, x, z, rot = rnd() * 6.28, s = 1, pad = 1.2) => {
     const k = KINDS[kind];
@@ -91,5 +99,5 @@ export function makeWorld(level) {
   }
   const byZ = (a, b) => a.z - b.z;
   for (const a of [obs, coins, gems, scenery, tufts]) a.sort(byZ);
-  return { level, T, coins, gems, obs, scenery, tufts };
+  return { level, T, coins, gems, obs, scenery, tufts, pads, ghosts };
 }

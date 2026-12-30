@@ -12,7 +12,7 @@ const num = (v, max = Infinity) => (typeof v === 'number' && isFinite(v) ? Math.
 const int = (v, max) => Math.floor(num(v, max));
 
 const freshLevel = (id) => ({ id, sling: 0, car: 0, best: 0, marks: 0, gems: [], done: false, open: false, runs: 0 });
-export const newSave = (levels = LEVELS) => ({ v: SAVE_V, epoch: 0, savedAt: 0, level: 0, levelId: levels[0].id, cash: 0, money: 0, gems: 0, meta: {}, items: {}, runs: 0, lv: levels.map((l) => freshLevel(l.id)), retired: [] });
+export const newSave = (levels = LEVELS) => ({ v: SAVE_V, epoch: 0, savedAt: 0, level: 0, levelId: levels[0].id, cash: 0, money: 0, gems: 0, meta: {}, items: {}, missions: { list: [], done: 0, at: '' }, seen: {}, runs: 0, lv: levels.map((l) => freshLevel(l.id)), retired: [] });
 
 export function normalise(raw, levels = LEVELS) {
   if (!isObj(raw) || !Array.isArray(raw.lv) || typeof raw.v !== 'number') return null;
@@ -23,7 +23,7 @@ export function normalise(raw, levels = LEVELS) {
     return { ...freshLevel(l.id), ...r, sling: int(r.sling, MAX_LV), car: int(r.car, MAX_LV), best: int(r.best, l.length), marks: int(r.marks), runs: int(r.runs), gems: Array.isArray(r.gems) ? [...new Set(r.gems)] : [], done: !!r.done, open: !!r.open };
   });
   const at = levels.findIndex((l) => l.id === (d.levelId || V1_LEVELS[d.level])), level = at < 0 ? 0 : at;
-  return { ...newSave(levels), ...d, v: Math.max(SAVE_V, d.v), epoch: int(d.epoch), savedAt: num(d.savedAt), level, levelId: levels[level].id, cash: num(d.cash), money: int(d.money, MAX_MONEY_LV), gems: int(d.gems), runs: int(d.runs), meta: isObj(d.meta) ? d.meta : {}, items: isObj(d.items) ? Object.fromEntries(Object.entries(d.items).map(([k, v]) => [k, int(v, 999)])) : {}, lv, retired: [...found.values()] };
+  return { ...newSave(levels), ...d, v: Math.max(SAVE_V, d.v), epoch: int(d.epoch), savedAt: num(d.savedAt), level, levelId: levels[level].id, cash: num(d.cash), money: int(d.money, MAX_MONEY_LV), gems: int(d.gems), runs: int(d.runs), meta: isObj(d.meta) ? d.meta : {}, seen: isObj(d.seen) ? d.seen : {}, items: isObj(d.items) ? Object.fromEntries(Object.entries(d.items).map(([k, v]) => [k, int(v, 999)])) : {}, missions: isObj(d.missions) ? { ...d.missions, list: Array.isArray(d.missions.list) ? d.missions.list.filter((m) => isObj(m) && num(m.n) > 0) : [], done: int(d.missions.done) } : { list: [], done: 0, at: '' }, lv, retired: [...found.values()] };
 }
 // Which of two saves is further along? Starting over raises epoch, so an old save can't undo it.
 export function ahead(a, b) {
@@ -39,7 +39,7 @@ export const played = (s) => s.runs > 0 || s.cash > 0 || s.gems > 0 || s.money >
 const TAG = 'GTD1-', sum = (t) => { let h = 7; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; return (h % 46656).toString(36).padStart(3, '0'); };
 export function toCode(s) {
   const lv = s.lv.filter((r) => r.sling || r.car || r.best || r.runs || r.open || r.done || r.marks || r.gems.length).map((r) => [r.id, r.sling, r.car, Math.floor(r.best), r.marks, r.gems, +r.done, +r.open, r.runs]);
-  const t = btoa(JSON.stringify([Math.floor(s.cash), s.money, s.gems, s.runs, s.levelId, Object.keys(s.meta).filter((k) => s.meta[k]).map((k) => (s.meta[k] > 1 ? `${k}:${s.meta[k]}` : k)), lv, s.items])).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const t = btoa(JSON.stringify([Math.floor(s.cash), s.money, s.gems, s.runs, s.levelId, Object.keys(s.meta).filter((k) => s.meta[k]).map((k) => (s.meta[k] > 1 ? `${k}:${s.meta[k]}` : k)), lv, s.items, [s.missions.done, s.missions.at, s.missions.list]])).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   return TAG + t + sum(t);
 }
 // Returns null unless the code is complete and undamaged.
@@ -47,8 +47,8 @@ export function fromCode(text, now) {
   try {
     const c = String(text).replace(/\s+/g, ''); if (!c.startsWith(TAG)) return null;
     const t = c.slice(TAG.length, -3); if (sum(t) !== c.slice(-3)) return null;
-    const [cash, money, gems, runs, levelId, meta, lv, items] = JSON.parse(atob(t.replace(/-/g, '+').replace(/_/g, '/')));
-    return normalise({ ...newSave(), cash, money, gems, runs, levelId, meta: Object.fromEntries(meta.map((k) => { const [id, n] = k.split(':'); return [id, +n || 1]; })), items, epoch: Math.max(now.epoch + 1, Date.now()),
+    const [cash, money, gems, runs, levelId, meta, lv, items, q] = JSON.parse(atob(t.replace(/-/g, '+').replace(/_/g, '/')));
+    return normalise({ ...newSave(), cash, money, gems, runs, levelId, meta: Object.fromEntries(meta.map((k) => { const [id, n] = k.split(':'); return [id, +n || 1]; })), items, missions: Array.isArray(q) ? { done: q[0], at: q[1], list: q[2] } : undefined, epoch: Math.max(now.epoch + 1, Date.now()),
       lv: lv.map(([id, sling, car, best, marks, g, done, open, n]) => ({ id, sling, car, best, marks, gems: g, done: !!done, open: !!open, runs: n })) });
   } catch { return null; }
 }

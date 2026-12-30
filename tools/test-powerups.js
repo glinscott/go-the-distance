@@ -42,7 +42,7 @@ test('power-ups and rocket levels survive saves and codes', () => {
   const s = newSave(); s.cash = 5; s.meta = { burn: 4, air: 1 }; s.items = { star: 2, jump: 1 };
   const a = normalise(JSON.parse(JSON.stringify(s))), b = fromCode(toCode(s), newSave()); for (const x of [a, b]) { assert.deepEqual(x.meta, s.meta); assert.deepEqual(x.items, s.items); }
   const old = { ...s }; delete old.items; assert.deepEqual(normalise(old).items, {});
-  assert.equal(POWERUPS.length, 5); makeWorld(LEVELS[0]);
+  assert.equal(POWERUPS.length, 6); makeWorld(LEVELS[0]);
 });
 
 test('gem packs cost cash, and only the packs on sale', () => {

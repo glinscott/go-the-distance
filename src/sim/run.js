@@ -1,6 +1,7 @@
 import { clamp } from './rng.js';
 import { HALF_W } from './terrain.js';
-import { BOOST } from './config.js';
+import { BOOST, PADS } from './config.js';
+import { ghostX } from './world.js';
 
 export const DT = 1 / 120;
 export const MAX_TURN = 0.62; // steepest angle away from straight ahead, radians
@@ -19,7 +20,8 @@ export class Run {
     this.hit = new Uint8Array(world.obs.length);
     this.oi = 0; this.ci = 0; this.stall = 0; this.done = false; this.finished = false; this.why = '';
     this.top = 0; this.events = [];
-    this.used = {}; this.chili = 0; this.star = 0; this.chute = ''; this.flag = false; this.spare = false; // power-ups
+    this.tally = { smash: 0, jumps: 0, air: 0, cross: 0, pads: 0, ghosts: 0 }; this.pi = 0; this.gi = 0; this.gHit = new Set(); // for missions, and each world's trick
+    this.used = {}; this.chili = 0; this.star = 0; this.nova = 0; this.lane = 0; this.chute = ''; this.flag = false; this.spare = false; // power-ups
   }
   get dist() { return clamp(this.z, 0, this.w.level.length); }
   get speed() { return this.air ? Math.hypot(this.vh, this.vy) : this.v; }
@@ -43,9 +45,23 @@ export class Run {
     else if (kind === 'star') this.star = BOOST.star;
     else if (kind === 'chute') this.chute = 'armed';
     else if (kind === 'flag') this.flag = true;
+    else if (kind === 'nova') { this.nova = BOOST.novaTime; this.lane = this.x - this.w.T.roadX(this.z); this.v = this.speed; this.air = false; this.airTime = 0; this.chute = ''; }
     else return false;
     this.used[kind] = 1; this.stall = 0; this.events.push({ t: 'use', k: kind });
     return true;
+  }
+  // The Big Crunch: so much gravity that the car is glued to the road, pulls in every coin and flattens all it meets.
+  crunch() {
+    const dt = DT, T = this.w.T;
+    this.nova -= dt; this.v += (BOOST.novaV - this.v) * Math.min(1, 4 * dt); this.star = Math.max(this.star, 2.5);
+    this.lane = clamp(this.lane - this.lane * 1.5 * dt + this.steer * 14 * dt, -30, 30);
+    this.z += this.v * dt; this.x = clamp(T.roadX(this.z) + this.lane, -HALF_W, HALF_W);
+    this.head = this.aim = clamp(Math.atan((T.roadX(this.z + 6) - T.roadX(this.z - 6)) / 12), -MAX_TURN, MAX_TURN); this.slip = 0;
+    const over = (z) => Math.max(this.H(this.x, z), T.waterAt(this.x, z) + 0.3), y = over(this.z);
+    this.y = Math.max(y, this.y - 45 * dt); this.slope = clamp((over(this.z + 5) - y) / 5, -0.5, 0.5); this.cross = 0; this.road = true; this.stall = 0;
+    if (this.nova <= 0) { this.v = BOOST.novaOut; this.events.push({ t: 'spent' }); }
+    this.tricks(); this.collide(); this.collect();
+    if (this.z >= this.w.level.length) { this.finished = true; this.end('finish'); }
   }
   end(why) { if (!this.done) { this.done = true; this.why = why; this.events.push({ t: why }); } }
 
@@ -59,6 +75,8 @@ export class Run {
     const dt = DT, s = this.st, g = this.g;
     this.t += dt;
     this.steer += clamp(this.input - this.steer, -5 * dt, 5 * dt);
+
+    if (this.nova > 0) return this.crunch();
 
     // Steering turns the car, and it keeps the new direction when released (aim).
     // Bumps and side slopes knock it off that line for a moment (slip), then it settles back.
@@ -113,6 +131,7 @@ export class Run {
         const vn = Math.max(0, -(this.vy - this.vh * sl) * ca);
         this.v = Math.max(0, (this.vh + this.vy * sl) * ca) * (1 - clamp((vn - 3) * 0.012, 0, 0.25) * (1 - s.tough));
         this.y = h; this.air = false; this.slope = sl; if (open) this.chute = '';
+        this.tally.air = Math.max(this.tally.air, this.airTime); if (this.airTime > 1) this.tally.jumps++;
         if (this.airTime > 0.25) this.events.push({ t: 'land', p: vn, air: this.airTime });
       }
     }
@@ -127,6 +146,7 @@ export class Run {
     }
     if (this.y < water) { this.v = this.vh = 0; this.events.push({ t: 'splash' }); this.end('water'); return; }
     this.top = Math.max(this.top, this.speed);
+    this.tricks();
     this.collide();
     this.collect();
 
@@ -138,19 +158,34 @@ export class Run {
     } else this.stall = 0;
   }
 
+  tricks() {
+    const { T, pads = [], ghosts = [] } = this.w, R = T.rivers || [];
+    while (this.tally.cross < R.length && this.z > R[this.tally.cross].z + R[this.tally.cross].hw + 3) this.tally.cross++;
+    while (this.pi < pads.length && pads[this.pi].z < this.z - 4) this.pi++;
+    const p = pads[this.pi], P = p && PADS[p.kind];
+    if (p && !this.air && !(this.nova > 0) && (p.x - this.x) ** 2 + (p.z - this.z) ** 2 < (P.r + 0.8) ** 2) {
+      this.pi++; this.tally.pads++; this.stall = 0; this.events.push({ t: 'pad', k: p.kind, o: p });
+      if (P.up) { this.vh = this.v; this.vy = Math.sqrt(2 * this.g * P.up); this.air = true; this.airTime = 0; } else this.v = Math.max(this.v, Math.min(P.top, this.v + P.push));
+    }
+    while (this.gi < ghosts.length && ghosts[this.gi].z < this.z - 3) { if (!this.gHit.has(this.gi)) this.tally.ghosts++; this.gi++; }
+    const g = ghosts[this.gi], gx = g && ghostX(g, this.t);
+    if (g && !this.gHit.has(this.gi) && (gx - this.x) ** 2 + (g.z - this.z) ** 2 < (g.r + 0.9) ** 2 && this.y < this.H(gx, g.z) + g.h) {
+      this.gHit.add(this.gi); if (!(this.star > 0)) this.scale(1 - 0.22 * (1 - 0.5 * this.st.tough)); this.events.push({ t: 'boo', i: this.gi, x: gx, z: g.z, star: this.star > 0 });
+    }
+  }
   scale(f) { if (this.air) this.vh *= f; else this.v *= f; }
 
   collide() {
-    const O = this.w.obs, R = 1.0;
+    const O = this.w.obs, R = this.nova > 0 ? 3 : 1.0;
     while (this.oi < O.length && O[this.oi].z < this.z - 8) this.oi++;
     for (let i = this.oi; i < O.length && O[i].z < this.z + 8; i++) {
       if (this.hit[i]) continue;
       const o = O[i], dx = this.x - o.x, dz = this.z - o.z, rr = o.r + R, d2 = dx * dx + dz * dz;
       if (d2 > rr * rr || this.y > o.y + o.h) continue;
       const tough = this.st.tough, sp = this.speed;
-      if (this.star > 0) { this.hit[i] = 1; this.events.push({ t: 'smash', i, o, p: sp, star: true }); continue; }
+      if (this.star > 0) { this.hit[i] = 1; this.tally.smash++; this.events.push({ t: 'smash', i, o, p: sp, star: true }); continue; }
       if (SOFT[o.kind]) {
-        this.hit[i] = 1; this.scale(1 - SOFT[o.kind] * (1 - tough));
+        this.hit[i] = 1; this.tally.smash++; this.scale(1 - SOFT[o.kind] * (1 - tough));
         this.events.push({ t: 'smash', i, o, p: sp }); continue;
       }
       const d = Math.sqrt(d2) || 0.01, nx = dx / d, nz = dz / d;
@@ -168,12 +203,12 @@ export class Run {
     }
   }
   collect() {
-    const C = this.w.coins, reach = 2.1 + this.st.magnet;
+    const C = this.w.coins, pull = this.st.magnet + (this.nova > 0 ? BOOST.novaPull : 0), reach = 2.1 + pull;
     while (this.ci < C.length && C[this.ci].z < this.z - 9) this.ci++;
     for (let i = this.ci; i < C.length && C[i].z < this.z + 9; i++) {
       if (this.taken[i]) continue;
       const c = C[i];
-      if ((c.x - this.x) ** 2 + (c.z - this.z) ** 2 < reach * reach && Math.abs(c.y - 1 - this.y) < 3 + this.st.magnet) {
+      if ((c.x - this.x) ** 2 + (c.z - this.z) ** 2 < reach * reach && Math.abs(c.y - 1 - this.y) < 3 + pull) {
         this.taken[i] = 1; this.coins++; this.events.push({ t: 'coin', i });
       }
     }

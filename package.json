@@ -8,8 +8,10 @@
     "build": "vite build",
     "release": "tools/release.sh",
     "record": "node tools/record.js",
+    "film": "node tools/film.js",
     "bot": "node tools/tune.js",
-    "test": "node --test tools/test-save.js tools/test-music.js tools/test-steer.js tools/test-powerups.js"
+    "kid": "node tools/kid.js",
+    "test": "node --test tools/test-save.js tools/test-music.js tools/test-steer.js tools/test-powerups.js tools/test-missions.js"
   },
   "dependencies": {
     "@fontsource/overpass": "^6.0.1",

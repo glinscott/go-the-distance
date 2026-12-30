@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { part, merge, box, cyl, cone, ico, lump, skirt, shade, cap } from './build.js';
 
 // Trees come as [near, far]: full detail beside the road, a light version in the distance.
@@ -78,6 +79,61 @@ const adobe = (a, b, c) => merge([part(box(6, 3, 5), a, [0, 1.4, 0]), part(box(3
 const dome = (a, b, c) => merge([part(ico(3.3, 1), a, [0, 0.5, 0], [0, 0, 0], [1, 1.1, 1]), part(cyl(3.4, 3.6, 0.8, 12), b, [0, 0.3, 0]), part(box(1.8, 2.2, 1.6), b, [0, 1, 3]), part(box(1.1, 1.6, 0.1), c, [0, 0.9, 3.82]), part(cyl(0.06, 0.06, 2, 4), b, [0, 5, 0])]);
 const solar = (a, b) => merge([part(box(3.2, 0.1, 1.4), a, [0, 0.95, 0], [0.5, 0, 0]), part(box(0.14, 0.9, 0.14), b, [-1, 0.45, 0]), part(box(0.14, 0.9, 0.14), b, [1, 0.45, 0])]);
 
+// ---- Candy Land
+const ball = (r, c, p, s) => part(ico(r, 1), c, p, [0, 0, 0], s);
+const lolly = (a, b) => { // a striped disc on a stick, facing down the road
+  const p = [part(cyl(0.13, 0.13, 3.6, 7), '#fffaf0', [0, 1.8, 0])];
+  for (let i = 0; i < 12; i++) p.push(part(new THREE.CylinderGeometry(1.75, 1.75, 0.55, 3, 1, false, i * 0.5236, 0.5236), i % 2 ? a : b, [0, 4.8, 0], [1.57, 0, 0]));
+  p.push(part(cyl(0.45, 0.45, 0.7, 10), '#ffffff', [0, 4.8, 0], [1.57, 0, 0]));
+  return [merge(p), merge([part(cyl(0.13, 0.13, 3.6, 4), '#fffaf0', [0, 1.8, 0]), part(cyl(1.7, 1.7, 0.5, 10), a, [0, 4.8, 0], [1.57, 0, 0]), part(cyl(1, 1, 0.56, 10), b, [0, 4.8, 0], [1.57, 0, 0])])];
+};
+const cane = (a, b) => {
+  const at = (t) => (t < 0.62 ? [0, (t / 0.62) * 4.4] : [1 - Math.cos(((t - 0.62) / 0.38) * 3.5), 4.4 + Math.sin(((t - 0.62) / 0.38) * 3.5)]), p = [], n = 18;
+  for (let i = 0; i < n; i++) { const [x0, y0] = at(i / n), [x1, y1] = at((i + 1) / n); p.push(part(cyl(0.3, 0.3, Math.hypot(x1 - x0, y1 - y0) + 0.06, 8), i % 2 ? a : b, [(x0 + x1) / 2, (y0 + y1) / 2, 0], [0, 0, -Math.atan2(x1 - x0, y1 - y0)])); }
+  const g = merge(p); return [g, g.clone()];
+};
+const floss = (a, hi) => { const L = [[0, 4.4, 0, 1.7], [1.1, 3.8, 0.3, 1.15], [-1.1, 3.9, -0.3, 1.2], [0.1, 3.7, 1.1, 1.1], [0.1, 5.6, 0, 1.15]].map(([x, y, z, r], i) => part(lump(r, 1, 0.1, i + 60), i === 4 ? hi : a, [x, y, z])); return [merge([part(cone(0.85, 3.4, 9), '#e2a35c', [0, 1.7, 0], [3.14, 0, 0]), shade(merge(L), 0.82, 1.1)]), merge([part(cone(0.7, 3.4, 5), '#e2a35c', [0, 1.7, 0], [3.14, 0, 0]), part(ico(2, 1), a, [0, 4.3, 0])])]; };
+const gumdrop = (a) => merge([shade(merge([part(cyl(0.75, 1.35, 1.5, 12), a, [0, 0.7, 0]), ball(0.78, a, [0, 1.42, 0], [1, 0.6, 1])]), 0.75, 1.2), ...[...Array(14)].map((_, i) => part(box(0.1, 0.1, 0.1), '#ffffff', [Math.cos(i * 2.4) * (1.22 - (i % 5) * 0.09), 0.25 + (i % 5) * 0.27, Math.sin(i * 2.4) * (1.22 - (i % 5) * 0.09)], [i, i, 0]))]);
+const cupcake = (a) => merge([part(cyl(0.85, 0.6, 0.75, 10), '#7ad0e8', [0, 0.35, 0]), ball(0.92, a, [0, 0.9, 0], [1, 0.55, 1]), ball(0.62, a, [0, 1.25, 0], [1, 0.6, 1]), ball(0.2, '#e8202e', [0, 1.65, 0])]);
+const sweet = (a, b) => merge([part(box(1.35, 1.2, 1.35), a, [0, 0.62, 0]), part(box(1.4, 1.24, 0.34), b, [0, 0.62, 0]), part(box(0.34, 1.24, 1.4), b, [0, 0.62, 0]), part(cone(0.34, 0.6, 5), b, [0.28, 1.45, 0], [0, 0, 1.2]), part(cone(0.34, 0.6, 5), b, [-0.28, 1.45, 0], [0, 0, -1.2])]);
+const stripes = (a, b, r = 0.12) => merge([-1.4, 0, 1.4].flatMap((x) => [0, 1, 2, 3].map((i) => part(cyl(r, r, 0.31, 7), i % 2 ? a : b, [x, 0.15 + i * 0.3, 0]))).concat([0.45, 0.9].flatMap((y) => [...Array(10)].map((_, i) => part(cyl(r * 0.7, r * 0.7, 0.33, 6), i % 2 ? a : b, [-1.49 + i * 0.33, y, 0], [0, 0, 1.57])))));
+const sprinkle = (a, b) => merge([part(box(0.5, 0.12, 0.12), a, [0, 0.07, 0], [0, 0.6, 0]), part(box(0.5, 0.12, 0.12), b, [0.4, 0.07, 0.35], [0, -0.7, 0]), part(box(0.5, 0.12, 0.12), '#ffffff', [-0.3, 0.07, 0.4], [0, 1.9, 0])]);
+const ginger = (icing, door) => merge([cottage('#b9743a', icing, door, '#fff3a8'), ...[...Array(9)].map((_, i) => ball(0.27, ['#ff4f7d', '#4fd08a', '#ffd23f', '#5ab8ff'][i % 4], [-2.8 + i * 0.7, 3.1, 2.85])), ...[-2.75, 2.75].flatMap((x) => [0, 1, 2, 3, 4].map((i) => part(cyl(0.2, 0.2, 0.62, 8), i % 2 ? '#e8303f' : '#ffffff', [x, 0.35 + i * 0.6, 2.85])))]);
+
+// ---- Spooky Woods
+const deadTree = (t, hi) => { const p = [trunk(t, 3.6, 0.42), ...roots(t, 0.42)], arm = (x, y, z, a, tilt, l, r) => { const g = cyl(r * 0.45, r, l, 5); g.translate(0, l / 2, 0); p.push(part(g, r > 0.12 ? t : hi, [x, y, z], [Math.sin(a) * tilt, 0, -Math.cos(a) * tilt])); return [x + Math.cos(a) * Math.sin(tilt) * l, y + Math.cos(tilt) * l, z + Math.sin(a) * Math.sin(tilt) * l]; };
+  [[0.3, 0.75, 2.2, 2.4], [2.4, 0.85, 2, 2.9], [4.4, 0.65, 2.3, 3.2], [1.4, 0.3, 2.3, 3.4], [5.5, 1.05, 1.7, 2.1]].forEach(([a, tilt, l, y]) => { const e = arm(0, y, 0, a, tilt, l, 0.2); arm(...e, a + 0.7, tilt * 0.4, l * 0.55, 0.1); arm(...e, a - 0.6, tilt * 1.35, l * 0.5, 0.09); });
+  return [shade(merge(p), 0.75, 1.15), merge([trunk(t, 3.6, 0.4), ...[0.3, 2.4, 4.4].map((a) => part(cyl(0.07, 0.2, 3, 4), t, [Math.cos(a) * 0.9, 4.2, Math.sin(a) * 0.9], [Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7]))])]; };
+const pumpkin = (a, b, face) => merge([...[...Array(8)].map((_, i) => ball(0.62, i % 2 ? a : b, [Math.cos(i * 0.785) * 0.42, 0.66, Math.sin(i * 0.785) * 0.42], [0.8, 1.05, 0.8])), part(cyl(0.1, 0.17, 0.42, 5), '#4f7a35', [0, 1.42, 0], [0.2, 0, 0.2]),
+  ...(face ? [part(cone(0.2, 0.3, 3), face, [-0.36, 0.95, -1], [-0.2, 0, 0], [1, 1, 0.35]), part(cone(0.2, 0.3, 3), face, [0.36, 0.95, -1], [-0.2, 0, 0], [1, 1, 0.35]), part(box(0.8, 0.14, 0.2), face, [0, 0.5, -0.95]), part(box(0.16, 0.2, 0.2), face, [-0.2, 0.6, -0.97]), part(box(0.16, 0.2, 0.2), face, [0.2, 0.42, -0.97])] : [])]);
+const grave = (a, b) => merge([shade(merge([part(box(1.7, 1.7, 0.5), a, [0, 0.8, 0], [-0.06, 0, 0.05]), part(cyl(0.85, 0.85, 0.5, 14), a, [-0.04, 1.65, -0.03], [1.51, 0, 0]), part(box(2.2, 0.35, 1), b, [0, 0.1, 0])]), 0.7, 1.15), part(box(0.2, 0.9, 0.1), b, [-0.02, 1.4, -0.3]), part(box(0.62, 0.2, 0.1), b, [-0.02, 1.55, -0.3])]);
+const eyeBush = (a, e) => merge([bush(a, a), ...[[-0.3, 0.75, -0.9], [0.12, 0.78, -0.95], [0.7, 0.5, -0.45], [1, 0.55, -0.35]].map((p) => ball(0.13, e, p))]);
+const iron = (a) => merge([-1.4, -0.95, -0.47, 0, 0.47, 0.95, 1.4].flatMap((x, i) => [part(cyl(0.05, 0.05, i % 3 ? 1.1 : 1.35, 5), a, [x, 0.6, 0]), part(cone(0.1, 0.26, 4), a, [x, i % 3 ? 1.25 : 1.4, 0])]).concat([part(box(3.2, 0.09, 0.07), a, [0, 0.3, 0]), part(box(3.2, 0.09, 0.07), a, [0, 1, 0])]));
+const haunted = (w, r) => merge([cottage(w, r, '#2a1a2e', '#ffb52e'), part(cyl(1, 1.15, 3.6, 6), w, [-2.2, 4.4, -0.6]), part(cone(1.6, 2.8, 6), r, [-2.2, 7.4, -0.6]), part(box(0.6, 0.8, 0.2), '#ffb52e', [-2.2, 5, 0.42])]);
+
+// ---- Dino Volcano. Dinosaurs stand where other worlds have trees.
+const longneck = (a, b) => { const p = [ball(1.25, a, [0, 2.3, -0.2], [0.95, 0.9, 1.5]), ...[[-0.62, 0.85], [0.62, 0.85], [-0.62, -1.15], [0.62, -1.15]].map(([x, z]) => part(cyl(0.34, 0.4, 1.9, 7), a, [x, 0.95, z]))];
+  for (let i = 0; i < 9; i++) { const t = i / 8; p.push(ball(0.58 - t * 0.26, i % 2 ? a : b, [0, 2.7 + t * 3.7, 1.2 + Math.sin(t * 1.9) * 1])); }
+  p.push(ball(0.45, a, [0, 6.6, 2.5], [0.85, 0.75, 1.45]), ball(0.1, '#15161a', [-0.33, 6.75, 2.6]), ball(0.1, '#15161a', [0.33, 6.75, 2.6])); for (let i = 0; i < 6; i++) p.push(ball(0.55 - i * 0.085, i % 2 ? a : b, [0, 2 - i * 0.28, -1.75 - i * 0.52]));
+  for (let i = 0; i < 6; i++) p.push(ball(0.22, b, [Math.sin(i * 2.4) * 0.75, 3.05 + Math.cos(i * 2.4) * 0.12, -1.2 + i * 0.42]));
+  return [shade(merge(p), 0.72, 1.12), merge([part(ico(1.5), a, [0, 2.2, -0.2], [0, 0, 0], [0.9, 0.85, 1.4]), part(cyl(0.3, 0.5, 4.3, 5), a, [0, 4.5, 1.7], [0.3, 0, 0]), part(ico(0.55), a, [0, 6.6, 2.5]), part(cone(0.5, 3, 5), a, [0, 1.4, -2.9], [-1.9, 0, 0]), part(cyl(0.7, 0.8, 1.8, 5), a, [0, 0.9, 0])])]; };
+const rex = (a, b) => { const p = [ball(1.05, a, [0, 2.5, 0], [0.85, 1, 1.25]), ball(0.72, b, [0, 2.4, 0.55], [0.8, 0.95, 1]), ball(0.62, a, [0, 3.7, 0.75], [0.8, 1.1, 0.9]), part(box(0.95, 0.72, 1.5), a, [0, 4.55, 1.25]), part(box(0.85, 0.28, 1.25), b, [0, 4, 1.25], [0.22, 0, 0]),
+    ...[-0.36, -0.12, 0.12, 0.36].map((x) => part(cone(0.09, 0.26, 4), '#ffffff', [x, 4.12, 1.93], [3.14, 0, 0])), ball(0.14, '#ffe14a', [-0.46, 4.75, 1.15]), ball(0.14, '#ffe14a', [0.46, 4.75, 1.15]), ball(0.07, '#15161a', [-0.57, 4.75, 1.2]), ball(0.07, '#15161a', [0.57, 4.75, 1.2])];
+  for (const x of [-0.55, 0.55]) p.push(ball(0.55, a, [x, 1.7, -0.1], [0.7, 1.2, 0.9]), part(cyl(0.2, 0.26, 1.3, 6), a, [x, 0.75, 0.1]), part(box(0.5, 0.26, 0.95), b, [x, 0.13, 0.4]), part(cyl(0.1, 0.13, 0.7, 5), a, [x * 1.15, 2.95, 1.2], [1.1, 0, 0]));
+  for (let i = 0; i < 7; i++) p.push(ball(0.62 - i * 0.078, a, [0, 2.2 + i * 0.04, -1 - i * 0.48])); for (let i = 0; i < 6; i++) p.push(part(cone(0.17, 0.42, 4), b, [0, 4.1 - i * 0.24, -0.05 - i * 0.44], [-0.5, 0, 0]));
+  return [shade(merge(p), 0.72, 1.12), merge([part(ico(1.3), a, [0, 2.4, 0]), part(box(1, 1, 1.6), a, [0, 4.4, 1.1]), part(cone(0.7, 3.4, 5), a, [0, 2.3, -2.2], [-1.6, 0, 0]), part(cyl(0.5, 0.5, 1.8, 5), a, [0, 0.9, 0])])]; };
+const fern = (a, b, t) => { const p = [part(cyl(0.24, 0.36, 2.6, 7), t, [0, 1.3, 0])], q = []; for (let i = 0; i < 11; i++) { const w = i * 0.571, c = i % 2 ? a : b; [[0.7, 0.25, 0.35], [1.7, 0.25, -0.35], [2.5, -0.35, -0.9]].forEach(([d, y, tilt], k) => q.push(part(box(1.1, 0.06, 0.55 - k * 0.13), c, [Math.cos(w) * d, 2.7 + y + (i % 3) * 0.12, Math.sin(w) * d], [0, -w, tilt]))); } return [merge([...p, shade(merge(q), 0.7, 1.15)]), merge([p[0], part(cone(2.5, 1.1, 7), a, [0, 2.8, 0])])]; };
+const nest = (a, e) => merge([part(cyl(1.15, 0.85, 0.5, 9), a, [0, 0.22, 0]), part(cyl(0.9, 0.7, 0.3, 9), '#4a3524', [0, 0.4, 0]), ...[[0, 0, 0.1], [0.42, 0.3, -0.2], [-0.4, 0.2, 0.3]].map(([x, z, r], i) => part(ico(0.38, 1), e[i], [x, 0.72, z], [r, 0, r], [0.8, 1.15, 0.8]))]);
+const bones = (a) => merge([-1.4, 0, 1.4].flatMap((x) => [part(cyl(0.1, 0.1, 1.1, 6), a, [x, 0.55, 0]), ball(0.17, a, [x - 0.1, 1.15, 0]), ball(0.17, a, [x + 0.1, 1.15, 0])]).concat([part(cyl(0.08, 0.08, 3, 6), a, [0, 0.8, 0], [0, 0, 1.57]), part(cyl(0.08, 0.08, 3, 6), a, [0, 0.42, 0], [0, 0, 1.5])]));
+const cave = (a, b, d) => merge([shade(merge([part(lump(3.4, 1, 0.13, 3), a, [0, 1.1, 0], [0, 0.4, 0], [1, 0.95, 0.95]), part(lump(1.5, 1, 0.16, 6), b, [2.4, 0.7, 1.6]), part(lump(1.3, 1, 0.16, 9), b, [-2.5, 0.6, 1.5])]), 0.7, 1.15), part(cyl(1.05, 1.05, 0.5, 12), d, [0, 1.3, 3.05], [1.57, 0, 0]), part(box(2.1, 1.4, 0.5), d, [0, 0.6, 3.05]), part(cyl(0.13, 0.13, 3, 6), '#fff6e0', [-1.35, 1.5, 3.3], [0, 0, 0.15]), part(cyl(0.13, 0.13, 3, 6), '#fff6e0', [1.35, 1.5, 3.3], [0, 0, -0.15])]);
+
+// ---- Rainbow Galaxy
+const starShape = (r, d) => { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = i * 0.6283 + 1.5708, q = i % 2 ? r * 0.48 : r; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2); return g; };
+const starTree = (a, b) => [merge([part(cyl(0.1, 0.18, 3.6, 6), '#e8ecff', [0, 1.8, 0]), part(starShape(1.75, 0.5), a, [0, 4.9, 0]), part(starShape(1.1, 0.62), b, [0, 4.9, 0]), part(starShape(0.5, 0.2), b, [0.6, 2.4, 0.1])]), merge([part(cyl(0.1, 0.18, 3.6, 4), '#e8ecff', [0, 1.8, 0]), part(starShape(1.75, 0.5), a, [0, 4.9, 0])])];
+const planet = (a, b, ring) => { const g = [part(cyl(0.1, 0.22, 3, 6), '#e8ecff', [0, 1.5, 0]), part(ico(1.3, 2), a, [0, 4.2, 0]), part(ico(1.32, 1), b, [0, 4.2, 0], [0.5, 0.4, 0], [1, 0.4, 1]), part(new THREE.TorusGeometry(2.05, 0.16, 5, 22), ring, [0, 4.2, 0], [1.25, 0.3, 0])]; return [merge(g), merge([g[0], part(ico(1.3), a, [0, 4.2, 0]), part(new THREE.TorusGeometry(2.05, 0.18, 3, 10), ring, [0, 4.2, 0], [1.25, 0.3, 0])])]; };
+const neon = (c) => merge([-1.4, 0, 1.4].map((x, i) => part(cyl(0.11, 0.11, 1.2, 6), '#e8ecff', [x, 0.6, 0])).concat(c.map((q, i) => part(cyl(0.09, 0.09, 3.1, 6), q, [0, 0.35 + i * 0.3, 0], [0, 0, 1.57]))));
+const ship = (a, b, w) => merge([part(cyl(1.5, 1.9, 5, 12), a, [0, 3.4, 0]), part(cone(1.5, 2.6, 12), b, [0, 7.2, 0]), part(cyl(1.55, 1.55, 0.3, 12), b, [0, 5.4, 0]), part(cyl(1.3, 1.7, 0.9, 12), '#5a6080', [0, 0.6, 0]), ...[0, 1, 2, 3].map((i) => part(box(0.3, 2.6, 1.8), b, [Math.sin(i * 1.571) * 2.2, 1.3, Math.cos(i * 1.571) * 2.2], [0, i * 1.571, 0])), ...[1.2, -1.2].map((z) => part(cyl(0.62, 0.62, 1.3, 12), w, [0, 4.3, z], [1.57, 0, 0]))]);
+
 export const THEMES = {
   hills: {
     bank: '#d9c48a', cloud: '#ffffff', peaks: ['#7fae9f', '#a9cbc6'], peakTop: null,
@@ -118,5 +174,37 @@ export const THEMES = {
     ground: ['#a7a8b8', '#9899aa', '#b7b8c6'], steep: '#74758c', dust: '#c9cad8',
     make: () => ({ tuft: [pebble('#7f8094', '#6d6e82'), pebble('#8d8ea0', '#5fe0c0')], tree: [crystal('#35c9e8', '#8a6bff', '#5f8bff'), antenna('#d8dbe6', '#f4f6ff'), crystal('#d65cff', '#ff6fb5', '#a45cff')], rock: [rock('#7d7e92', '#94959f')], bush: [bush('#5fe0c0', '#a0ffe0')], crate: [crate('#ff8a2b', '#d8dbe6')], fence: [solar('#2b4fb8', '#d8dbe6')],
       house: [dome('#eef1fa', '#ff8a2b', '#4fd0ff'), dome('#cdd6f0', '#5a63a8', '#ffe06b')] }),
+  },
+  candy: {
+    bank: '#fff1dc', cloud: '#ffe3f1', peaks: ['#c58be0', '#e9b8ea'], peakTop: '#ffffff',
+    road: ['#7a4a32', '#fff6ea', '#ff8fbd'], water: '#38bdf2', bridge: ['#f7d9a8', '#eec386', '#e8303f'],
+    skyTop: '#5fb4f5', skyLow: '#ffe0ef', fog: '#fbd6e8', sun: '#fff4e0', sunDir: [0.55, 0.65, -0.4], hemi: ['#fff0fa', '#d99ab8', 1.8], light: 2.5,
+    ground: ['#ff9fc6', '#fb8dba', '#ffb7d4'], steep: '#9a5a3c', dust: '#ffe3ef',
+    make: () => ({ tuft: [sprinkle('#5ad1ff', '#ffe14a'), sprinkle('#7be07b', '#ff5f6f'), tuft('#5fcf9a', '#8fe0b0', '#ffffff')], tree: [lolly('#ff3f6f', '#ffffff'), cane('#e8303f', '#ffffff'), floss('#a9e4ff', '#d5f3ff'), lolly('#7a5cff', '#ffe14a'), cane('#2fae6a', '#ffffff'), floss('#ffe7a0', '#fff6d5')], rock: [gumdrop('#52c96f'), gumdrop('#ffb02e'), gumdrop('#a06bff')], bush: [cupcake('#fff0f6'), cupcake('#8a5236')], crate: [sweet('#5ab8ff', '#ffffff'), sweet('#ffd23f', '#e8303f')], fence: [stripes('#e8303f', '#ffffff')],
+      house: [ginger('#fff6fa', '#e8303f'), ginger('#ff9fc6', '#5a3222')] }),
+  },
+  spooky: {
+    bank: '#6f6a7f', cloud: '#7d6aa8', peaks: ['#3a2a5c', '#5a3f7d'], peakTop: null, pumpkin: true,
+    road: ['#4a4658', '#d9cfe8', '#ff9a2e'], water: '#59d97a', glow: true, bridge: ['#6a5348', '#58443b', '#2d2438'],
+    skyTop: '#150c33', skyLow: '#b0568a', fog: '#6d4780', sun: '#d5dcff', sunDir: [-0.45, 0.6, -0.5], hemi: ['#b9a8f0', '#5c5a6a', 2], light: 2.3, stars: true, planet: 'moon',
+    ground: ['#5f7a4c', '#546d47', '#708a55'], steep: '#5b4a5e', dust: '#8d8598',
+    make: () => ({ tuft: [tuft('#4b6a3c', '#66864a'), tuft('#5a4a78', '#7a62a0'), pebble('#77728a', '#625d75')], tree: [deadTree('#5a4552', '#6d5564'), pine('#2f5a52', '#3a6b5c', '#4a3a40'), deadTree('#4b3b50', '#5f4c66')], rock: [grave('#9a99ad', '#77768c'), grave('#8a94a0', '#68727f')], bush: [eyeBush('#4a3a6e', '#ffe14a'), eyeBush('#35604c', '#ff7a3a')], crate: [pumpkin('#ff8a1f', '#f27512', '#fff09a'), pumpkin('#ffa033', '#f58a1a')], fence: [iron('#2a2433')],
+      house: [haunted('#6a5a80', '#33284a'), haunted('#7a6a62', '#3f2a3a')] }),
+  },
+  volcano: {
+    bank: '#4a3530', cloud: '#c9a08c', peaks: ['#5d3a38', '#8a4a3c'], peakTop: '#ff7a24',
+    road: ['#524a4c', '#ffd9a0', '#ffc917'], water: '#ff5a14', glow: true, lava: true, bridge: ['#a58c74', '#8f7862', '#fff0d5'],
+    skyTop: '#8a3a3e', skyLow: '#ffc27a', fog: '#e59a68', sun: '#ffe0b0', sunDir: [0.6, 0.55, -0.4], hemi: ['#ffe0c0', '#7a5a48', 1.8], light: 2.6,
+    ground: ['#8fa055', '#7f9150', '#a3b062'], steep: '#5a4340', dust: '#c2a58a', ash: true,
+    make: () => ({ tuft: [tuft('#5f8a3a', '#7aa548'), pebble('#5a4a46', '#463936'), tuft('#5f8a3a', '#7aa548', '#ff9a3a')], tree: [fern('#4fa048', '#63b354', '#6a4a34'), longneck('#5a9fd0', '#8fcdf0'), fern('#5cae5a', '#4a9450', '#6a4a34'), rex('#5fae4a', '#f0dc8a'), longneck('#b07ad0', '#dcb0f0'), fern('#4fa048', '#63b354', '#6a4a34')], rock: [rock('#5a4a4a', '#463a3c', '#ff7a24'), rock('#6b5852', '#54443f')], bush: [nest('#8a6a42', ['#f6e7c8', '#9adfe0', '#ffc9a0'])], crate: [crate('#c98f4f', '#7a4a2a')], fence: [bones('#fff3dc')],
+      house: [cave('#8a7468', '#73604f', '#2a1c1c'), cave('#7a6a72', '#655660', '#2a1c1c')] }),
+  },
+  galaxy: {
+    bank: '#7de8ff', cloud: null, peaks: ['#5b3fa8', '#8a5fd8'], peakTop: '#ff9de8',
+    road: ['#ffffff', '#ffffff', '#ffffff'], rainbow: true, water: '#2fd8ff', glow: true, blueGlow: true, bridge: ['#e8ecff', '#cdd3fa', '#ffd23f'],
+    skyTop: '#0a0628', skyLow: '#5a2f9a', fog: '#3a2478', sun: '#fff2ff', sunDir: [0.6, 0.6, -0.4], hemi: ['#cfc0ff', '#5a4a90', 2], light: 2.6, stars: true, planet: 'rings',
+    ground: ['#5a49b8', '#4f3fa8', '#6a59c8'], steep: '#372a7a', dust: '#e0d5ff',
+    make: () => ({ tuft: [pebble('#8a7ae0', '#6f5fd0'), tuft('#48d8d0', '#7af0e0'), tuft('#d070f0', '#f0a0ff', '#ffe14a')], tree: [starTree('#ffd23f', '#fff3a0'), planet('#ff7a9a', '#ffc0d0', '#ffe9a0'), crystal('#35c9e8', '#8a6bff', '#5f8bff'), starTree('#ff7ad5', '#ffd0f0'), planet('#4fd0c0', '#b0fff0', '#ff9de8')], rock: [rock('#7d74b8', '#9a90d5', '#c5bdf5')], bush: [bush('#48d8d0', '#ffffff'), bush('#d070f0', '#ffe14a')], crate: [sweet('#ffd23f', '#ffffff'), sweet('#4fd0ff', '#ffffff')], fence: [neon(['#ff5a6a', '#ffd23f', '#4fe08a'])],
+      house: [ship('#f4f6ff', '#ff4f6a', '#4fd0ff'), ship('#ffe9b0', '#6a5cff', '#7af0e0')] }),
   },
 };

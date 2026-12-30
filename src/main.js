@@ -5,6 +5,7 @@ import { buildSling } from './view/sling.js';
 import { filmGem } from './view/gem.js';
 import { Fx } from './view/fx.js';
 import { Boosts } from './view/boosts.js';
+import { Ultimate, Loot } from './view/ultimate.js';
 import { LEVELS, TIER, POWERUPS, CAR_TIERS, SLING_TIERS, MONEY_TIERS, carStats } from './sim/config.js';
 import { makeWorld } from './sim/world.js';
 import { Run, DT, MAX_TURN } from './sim/run.js';
@@ -12,10 +13,11 @@ import { ahead, startOver, toCode, fromCode } from './sim/save.js';
 import { load, persist, connect } from './ui/store.js';
 import { cur, buy, buyGems, buyMeta, buyItem, useItem, settle, travel, levelOf, gemAt } from './sim/economy.js';
 import { clamp, lerp } from './sim/rng.js';
+import { deal, progress, missionText } from './sim/missions.js';
 import * as ui from './ui/ui.js';
 import { $, show, toast, hint } from './ui/ui.js';
 import { openCheats } from './ui/cheats.js';
-import { unlock, audioPref, setPref, prepare, music, mix, stretch, drive as hum, sfx, audioDebug } from './ui/audio.js';
+import { unlock, audioPref, setPref, prepare, music, mix, stretch, drive as hum, sfx, audioDebug, heard } from './ui/audio.js';
 
 let save = load(), incoming = null;
 const store = () => persist(save);
@@ -27,6 +29,8 @@ let mode = '', world, run, car, sling, pay, time = 0, modeT = 0, acc = 0;
 let pull = 0, aim = 0, drag = null, steerPt = null, keys = {}, charging = false;
 const holder = new THREE.Group(); stage.scene.add(holder);
 const boosts = new Boosts(stage.scene, holder);
+const ult = new Ultimate(), loot = new Loot(stage.scene), calm = matchMedia('(prefers-reduced-motion: reduce)');
+stage.puff = (x, y, z, big) => fx.one(x, y, z, Math.random() - 0.5, big ? 16 : 5, 0, big ? 1 : 0.55, 1, Math.random() < 0.7 ? '#ffffff' : '#ffd9b0', -1);
 const pos = new THREE.Vector3(), prev = { x: 0, y: 0, z: 0, head: 0 }, camPos = new THREE.Vector3(0, 14, -14), look = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 const bf = new THREE.Vector3(), br = new THREE.Vector3(), bu = new THREE.Vector3(), bm = new THREE.Matrix4(), tq = new THREE.Quaternion();
 let markN = 0, beat = false, wasAir = false, lastPull = 0, shake = 0, spin = 0, squash = 0, coast = 0, fling = 0, orbit = 0.6, fov = 60;
@@ -50,7 +54,7 @@ function toGarage() {
   if (incoming) { const s = incoming; incoming = null; if (ahead(s, save)) { save = s; loadLevel(); toast('Progress loaded', 'green'); } }
   const r = cur(save); setMode('garage'); music('garage'); hum(); stretch(0); run = null; pull = aim = 0; spin = 0; coast = 0;
   pos.set(0, world.T.height(0, 0), 0); stage.resetRun(r.gems); stage.setBest(r.best); holder.quaternion.identity(); car.body.rotation.set(0, 0, 0); car.body.position.set(0, 0, 0); car.flame.visible = false;
-  camPos.set(9, pos.y + 5, 9); look.set(0, pos.y, 1); ui.garage(save, on);
+  camPos.set(9, pos.y + 5, 9); look.set(0, pos.y, 1); deal(save); ui.garage(save, on);
   nudge();
 }
 const on = {
@@ -133,7 +137,13 @@ function release() {
   if (mode !== 'aim') return;
   if (pull < 0.15) { pull = 0; aim = 0; return; }
   const r = cur(save); run = new Run(world, carStats(r.sling, r.car, save.meta, LEVELS[save.level]), r.gems); markN = r.marks;
-  setMode('fling'); music('run', LEVELS[save.level].id); stretch(0); beat = r.best < 60; wasAir = false; fling = 0; sfx.sling(pull); prev.x = 0; prev.y = pos.y; prev.z = 0; prev.head = aim * 0.4;
+  setMode('fling'); music('run', LEVELS[save.level].id); stretch(0); beat = r.best < 60; wasAir = false; fling = 0; told.clear(); if (!r.runs && LEVELS[save.level].tip) toast(LEVELS[save.level].tip, 'yellow', 2600); sfx.sling(pull); prev.x = 0; prev.y = pos.y; prev.z = 0; prev.head = aim * 0.4;
+}
+// Say so the moment a mission is done, not only at the end of the run.
+const told = new Set(); let missT = 0;
+function missions(dt) {
+  if ((missT += dt) < 0.25) return; missT = 0;
+  for (const m of save.missions.list) if (!told.has(m) && progress(m, run) >= m.n) { told.add(m); sfx.quest(); toast(`Mission done: ${missionText(m)}`, 'green', 1700); fx.burst(pos.x, pos.y + 2.5, pos.z, 26, COLORS, 7, 0.3, run.speed); }
 }
 function events() {
   for (const e of run.events) {
@@ -144,22 +154,38 @@ function events() {
     if (e.t === 'bump') { sfx.bump(clamp(e.p / 25, 0, 1)); shake = Math.max(shake, clamp(e.p / 25, 0.2, 1)); fx.burst((x + e.o.x) / 2, y + 1, z + 0.5, 16, ['#ffc917', '#fff', d], 7, 0.25, run.speed * 0.5); }
     if (e.t === 'saved') { sfx.crash(); shake = 1; stage.hide(e.i); toast('Crash cage saved you!', 'orange'); fx.burst(e.o.x, e.o.y + 2, e.o.z, 60, ['#c23b2e', '#f7f0de', '#8a5a38'], 12, 0.8, run.speed * 0.6); }
     if (e.t === 'land') { if (e.p > 2) { sfx.land(clamp(e.p / 14, 0, 1)); squash = clamp(e.p / 8, 0.3, 1); fx.burst(x, y + 0.2, z, 14, [d], 5, 0.45, run.speed * 0.6, 6); shake = Math.max(shake, clamp(e.p / 30, 0, 0.6)); } if (e.air > 1.6) toast(`${e.air.toFixed(1)} s of air`, 'yellow', 900); }
+    if (e.t === 'pad') {
+      stage.squish(e.o); squash = 1;
+      if (e.k === 'jelly') { sfx.boing(); fx.burst(x, y + 0.3, z, 22, ['#ff3f8f', '#4fd06a', '#a05cff', '#ffffff'], 8, 0.35, run.speed * 0.6, 9); }
+      if (e.k === 'geyser') { sfx.geyser(); shake = Math.max(shake, 0.7); toast('Whoosh!', 'orange', 800); fx.burst(x, y + 0.3, z, 60, ['#ffffff', '#ffe9d0', '#ffb35a'], 11, 0.6, run.speed * 0.4, -2, 1.3); }
+      if (e.k === 'boost') { sfx.boost(); shake = Math.max(shake, 0.35); fx.burst(x, y + 0.4, z - 1, 36, ['#ff5a6a', '#ffd23f', '#4fe08a', '#4fb8ff', '#c070ff'], 8, 0.35, run.speed * 0.5, 2); }
+    }
+    if (e.t === 'boo') { sfx.boo(); stage.scare(e.i); if (!e.star) { shake = Math.max(shake, 0.5); toast('Boo!', 'blue', 800); } fx.burst(e.x, y + 1.5, e.z, 24, ['#ffffff', '#c9b8ff'], 6, 0.4, run.speed * 0.5, -3); }
     if (e.t === 'use') {
       if (e.k === 'jump') { sfx.boing(); squash = 1; toast('Boing!', 'green', 800); fx.burst(x, y + 0.2, z, 26, [d, '#ffffff'], 8, 0.4, run.speed * 0.5, 8); }
       if (e.k === 'chili') { sfx.chili(); shake = Math.max(shake, 0.7); toast('Red hot!', 'red', 1000); fx.burst(x, y + 1, z - 1, 40, ['#ff3a14', '#ffb21f', '#fff3b0'], 9, 0.5, run.speed * 0.5, 2); }
       if (e.k === 'star') { sfx.star(); toast('Superstar!', 'yellow', 1200); fx.burst(x, y + 1.5, z, 50, ['#ffe14a', '#ff6ad5', '#5ae8ff', '#8dff6a'], 9, 0.4, run.speed * 0.7); }
+      if (e.k === 'nova') { if (calm.matches) blast(); else { mode = 'film'; ult.start(stage, car, holder, !!save.seen.nova); show('hud', false); show('meter', false); $('toast').hidden = true; hum(); sfx.nova(); shake = 0.8; save.seen.nova = 1; store(); } }
       if (e.k === 'flag') { sfx.flag(); toast('Double pay!', 'yellow', 1100); }
       if (e.k === 'chute') { sfx.tap(); toast(run.air ? 'Parachute ready!' : 'Opens on your next big jump', 'blue', 1100); }
     }
+    if (e.t === 'spent') { sfx.boost(); fx.burst(x, y + 1, z, 50, COLORS, 10, 0.5, run.speed * 0.8); }
     if (e.t === 'chute') { sfx.chute(); toast('Wheee!', 'blue', 900); }
     if (e.t === 'skip') { sfx.skip(); fx.burst(x, y + 0.4, z, 34, [stage.th.water, '#ffffff'], 7, 0.4, run.speed * 0.5, 12); }
     if (e.t === 'rocket') sfx.rocket(); if (e.t === 'rocket') shake = Math.max(shake, 0.5);
-    if (e.t === 'splash') { sfx.splash(); shake = 0.6; fx.burst(x, y + 0.6, z, 90, [stage.th.water, '#ffffff', stage.th.water], 9, 0.5, 2, 14, 1.3); toast('Splash!', 'blue'); }
+    if (e.t === 'splash') { sfx.splash(); shake = 0.6; fx.burst(x, y + 0.6, z, 90, [stage.th.water, '#ffffff', stage.th.water], 9, 0.5, 2, 14, 1.3); toast(LEVELS[save.level].lava ? 'Sizzle!' : 'Splash!', LEVELS[save.level].lava ? 'orange' : 'blue'); }
     if (e.t === 'crash') { sfx.crash(); shake = 1.4; fx.burst(x, y + 1.5, z + 1, 70, ['#3a3a40', '#ff8a1f', '#c23b2e', '#ddd'], 11, 0.6, -4); }
-    if (e.t === 'finish') { sfx.win(); toast('Finish!', 'red', 2400); coast = run.air ? run.vh : run.v; for (let i = -3; i <= 3; i++) fx.burst(i * 8, y + 5, z + 14, 26, COLORS, 10, 0.45, coast * 0.5, 7, 2.2); }
+    if (e.t === 'finish') { sfx.win(); toast('Finish!', 'red', 2400); coast = Math.min(60, run.air ? run.vh : run.v); for (let i = -3; i <= 3; i++) fx.burst(i * 8, y + 5, z + 14, 26, COLORS, 10, 0.45, coast * 0.5, 7, 2.2); }
   }
   run.events.length = 0;
 }
+// The film is over, or was skipped: back on the road, at a silly speed.
+function blast() {
+  if (ult.on) { if (!ult.boomed) sfx.novaGo(); ult.stop(); mode = 'run'; acc = 0; show('hud'); show('meter'); } else sfx.novaGo();
+  pose(run.head, run.slope, 0, 1, 1e3); shake = 1.6; squash = 1; stage.render(); $('glare').className = ''; void $('glare').offsetWidth; $('glare').className = 'go';
+  camPos.set(pos.x, pos.y + 5, pos.z - 10); look.set(pos.x, pos.y + 2, pos.z + 11); for (let i = 0; i < 3; i++) fx.burst(pos.x, pos.y + 1, pos.z + i * 6, 26, ['#ffffff', '#ffd23f', '#ff5a9d', '#5ad1ff', '#a86bff'], 14, 0.32, 60);
+}
+$('ult').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (ult.on && ult.t > 0.6 && !$('uSkip').hidden) blast(); });
 // Stand the car on the slope it is driving on.
 function pose(head, sl, cr, dt, k = 14) {
   const sh = Math.sin(head), ch = Math.cos(head); bf.set(sh, sl, ch).normalize(); br.set(ch, cr, -sh).normalize(); bu.crossVectors(bf, br).normalize(); br.crossVectors(bu, bf);
@@ -168,6 +194,16 @@ function pose(head, sl, cr, dt, k = 14) {
 function wheels(dist, steer) { car.wheels.forEach((w, i) => { w.rotation.order = 'YXZ'; w.rotation.x += dist / w.userData.r; w.rotation.y = (i < 2 ? steer * 0.45 : 0) + w.userData.wob * Math.sin(w.rotation.x); }); }
 
 function frame(dt) {
+  if (mode === 'film') {
+    if (ult.inWorld) {
+      time += dt; const up = ult.world(dt, pos, camPos, look, run.head); holder.position.set(pos.x, pos.y + up, pos.z); holder.rotateY(dt * 1.4 * Math.min(1, ult.t)); fov = 58;
+      for (let i = 0; i < 3; i++) { const a = Math.random() * 6.283, r = 3 + Math.random() * 4; fx.one(pos.x + Math.cos(a) * r, pos.y + 0.4, pos.z + Math.sin(a) * r, 0, 5 + Math.random() * 6, 0, 0.22, 0.8, ['#9fd8ff', '#ffffff', '#c9a0ff'][i], -6); }
+      shake *= Math.exp(-6 * dt); shake = Math.max(shake, ult.t * 0.12); cam.position.copy(camPos).add(v1.set(Math.random() - 0.5, Math.random() - 0.5, 0).multiplyScalar(shake * 0.6)); cam.fov = fov; cam.updateProjectionMatrix(); cam.lookAt(look);
+      fx.update(dt); stage.update(pos, time, dt, run.taken, run.t); stage.render(); return;
+    }
+    if (ult.film(dt, () => sfx.novaGo())) blast();
+    return;
+  }
   time += dt; modeT += dt; const H = world.T.height;
   if (mode === 'garage') {
     orbit += dt * 0.22; const narrow = innerWidth < innerHeight;
@@ -195,12 +231,13 @@ function frame(dt) {
       acc += dt; while (acc >= DT && !run.done) { prev.x = run.x; prev.y = run.y; prev.z = run.z; prev.head = run.head; run.step(); acc -= DT; }
       const a = run.done ? 1 : clamp(acc / DT, 0, 1), oz = pos.z, ox = pos.x;
       pos.set(lerp(prev.x, run.x, a), lerp(prev.y, run.y, a), lerp(prev.z, run.z, a)); wheels(Math.hypot(pos.z - oz, pos.x - ox), run.steer);
-      events();
+      events(); if (mode === 'film') return; missions(dt);
       const gem = gemAt(save, markN + 1); // each new tenth of the level pays a gem, so say so as it happens
       if (gem && run.dist >= gem) { markN++; if (markN < 10) { sfx.gem(); stage.winGem(); toast(`Gem for ${gem.toLocaleString('en-US')} m!`, 'blue', 1300); fx.burst(pos.x, pos.y + 2, pos.z, 22, ['#3be0ff', '#fff'], 7, 0.3, run.speed); } }
       const sl = run.air ? clamp(run.vy / Math.max(run.vh, 6), -0.7, 0.7) * 0.7 : run.slope; pose(run.head, sl, run.air ? 0 : run.cross, dt, run.air ? 4 : 14);
       car.body.rotation.z = lerp(car.body.rotation.z, run.steer * 0.09, 0.15);
       const burn = run.burn > 0 || run.chili > 0; car.flame.visible = burn; if (burn) { const p = Math.min(2.2, Math.sqrt(run.st.rocketAcc / 18)); car.flame.scale.set(p, p, p * (0.8 + Math.random() * 0.5)); fx.one(pos.x, pos.y + 0.9, pos.z - 3.5, Math.random() * 3 - 1.5, 1, 0, 0.7, 0.6, Math.random() < 0.5 ? '#ff8a1f' : '#f3f3f3', -3); shake = Math.max(shake, 0.14); }
+      if (run.nova > 0) shake = Math.max(shake, 0.3);
       if (!run.air && run.v > 8 && Math.random() < run.v * dt * (run.road ? 0.35 : 2)) fx.one(pos.x + (Math.random() - 0.5) * 2, pos.y + 0.2, pos.z - 1.6, Math.random() * 2 - 1, 1.6, run.v * 0.35, 0.2, 0.5, stage.th.dust, 3);
       const rough = !run.air && !run.road && run.v > 6; if (rough) shake = Math.max(shake, 0.05 + run.v * 0.0016);
       $('speed').classList.toggle('off', rough); $('sUnit').textContent = rough ? 'off road' : 'km/h';
@@ -212,8 +249,8 @@ function frame(dt) {
       mix({ speed: run.speed, air: run.air, burn: burn || run.star > 0, dt, near: Math.max(clamp((run.dist / len - 0.8) / 0.12, 0, 1), best > 60 ? clamp(1 - (best - run.dist) / 90, 0, 1) * (run.dist < best + 160 ? 1 : 0) : 0) });
       $('sNum').textContent = Math.round(run.speed * 3.6); $('cNum').textContent = run.coins; $('rNum').textContent = run.rockets || (burn ? '' : 0); $('rNum').hidden = run.st.rockets < 2;
       $('rocket').className = 'round' + (run.rockets < 1 ? ' off' : run.stall > 0 ? ' now' : ''); $('wheel').firstElementChild.style.transform = `translateX(${-run.aim / MAX_TURN * 100}px)`;
-      run.spare = save.items.chili > 0 && !run.used.chili; ui.tray(save, run);
-      if (run.stall > 0.1 && run.rockets > 0) hint('Fire your rocket!'); else if (run.stall > 0.1 && run.spare) hint('Eat your chili pepper!'); else if (save.runs < 4 && rough && run.t > 3) hint('The road is faster'); else if (run.t > 4 || save.runs >= 3) hint('');
+      run.spare = (save.items.chili > 0 && !run.used.chili) || (save.items.nova > 0 && !run.used.nova); ui.tray(save, run);
+      if (run.stall > 0.1 && run.rockets > 0) hint('Fire your rocket!'); else if (run.stall > 0.1 && run.spare) hint(save.items.nova > 0 && !run.used.nova ? 'Swallow the solar system!' : 'Eat your chili pepper!'); else if (save.runs < 4 && rough && run.t > 3) hint('The road is faster'); else if (run.t > 4 || save.runs >= 3) hint('');
       if (run.done) { mode = 'outro'; modeT = 0; hint(''); show('hud', false); pay = settle(save, run); store(); hum(); music(run.finished ? 'won' : 'lost', LEVELS[save.level].id); if (run.why === 'stop') sfx.sad(); car.flame.visible = false; }
     } else {
       if (run.finished) { coast *= Math.exp(-0.8 * dt); pos.z += coast * dt; pos.x *= 1 - 0.3 * dt; const g = H(pos.x, pos.z); pos.y = Math.max(g, pos.y - 12 * dt); pose(0, (H(pos.x, pos.z + 1) - g), 0, dt); wheels(coast * dt, 0); }
@@ -226,11 +263,11 @@ function frame(dt) {
       }
     }
     // Chase camera
-    const sp = mode === 'run' ? run.speed : run.finished ? coast : 0, hd = mode === 'run' ? run.head : 0, back = 8.6 + sp * 0.045, hi = 4.1 + sp * 0.022, port = innerWidth < innerHeight ? 1.35 : 1;
-    v1.set(pos.x - Math.sin(hd * 0.75) * back * port, pos.y + hi * port, pos.z - Math.cos(hd * 0.75) * back * port); const kx = 1 - Math.exp(-7 * dt), kz = 1 - Math.exp(-16 * dt);
+    const nova = mode === 'run' && run.nova > 0, sp = nova ? 20 : mode === 'run' ? run.speed : run.finished ? coast : 0, hd = mode === 'run' ? run.head : 0, back = 8.6 + sp * 0.045, hi = 4.1 + sp * 0.022, port = innerWidth < innerHeight ? 1.35 : 1;
+    v1.set(pos.x - Math.sin(hd * 0.75) * back * port, pos.y + hi * port, pos.z - Math.cos(hd * 0.75) * back * port); const kx = 1 - Math.exp(-7 * dt), kz = 1 - Math.exp(-(nova ? 90 : 16) * dt);
     camPos.x += (v1.x - camPos.x) * kx; camPos.y += (v1.y - camPos.y) * kx; camPos.z = mode === 'run' && modeT + (run.t || 0) < 0.6 ? camPos.z + (v1.z - camPos.z) * (1 - Math.exp(-9 * dt)) : v1.z + (camPos.z - v1.z) * (1 - kz);
     camPos.y = Math.max(camPos.y, H(camPos.x, camPos.z) + 1.8);
-    v2.set(pos.x + Math.sin(hd) * 9, pos.y + 1.6, pos.z + 11); look.x += (v2.x - look.x) * kx; look.y += (v2.y - look.y) * kx; look.z = v2.z; fov = lerp(fov, 58 + clamp(sp * 0.32, 0, 22) + (mode === 'run' && run.burn > 0 ? 8 : 0), 1 - Math.exp(-4 * dt));
+    v2.set(pos.x + Math.sin(hd) * 9, pos.y + 1.6, pos.z + 11); look.x += (v2.x - look.x) * kx; look.y += (v2.y - look.y) * kx; look.z = v2.z; fov = lerp(fov, 58 + clamp(sp * 0.32, 0, 22) + (nova ? 26 : mode === 'run' && run.burn > 0 ? 8 : 0), 1 - Math.exp(-4 * dt));
     ui.meter(LEVELS[save.level], run.dist, mode === 'run' ? cur(save).best : Math.max(pay.old, 0), markN);
     if (run.t > 0.4) sling.stretch(0, 0.9, 0.4 + Math.sin(run.t * 26) * Math.exp(-run.t * 2.5));
   }
@@ -238,7 +275,7 @@ function frame(dt) {
   holder.position.copy(pos); shake *= Math.exp(-6 * dt);
   cam.position.copy(camPos); if (shake > 0.01) cam.position.add(v1.set(Math.random() - 0.5, Math.random() - 0.5, 0).multiplyScalar(shake * 0.8));
   if (Math.abs(cam.fov - fov) > 0.02) { cam.fov = fov; cam.updateProjectionMatrix(); }
-  cam.lookAt(look); boosts.update(dt, time, run, pos, car, fx); fx.update(dt); stage.update(pos, time, dt, run?.taken); stage.render();
+  cam.lookAt(look); boosts.update(dt, time, run, pos, car, fx); loot.update(dt, time, run, pos, holder, car); fx.update(dt); stage.update(pos, time, dt, run?.taken, run && !run.done ? run.t : time); stage.render();
 }
 const size = () => stage.resize(innerWidth, innerHeight); addEventListener('resize', size); size();
 let lastT = 0; const loop = (t) => { requestAnimationFrame(loop); const raw = (t - lastT) / 1000; lastT = t; const dt = Math.min(raw, 0.05); if (dt <= 0) return; if (raw < 0.2) stage.watch(raw); frame(dt); };
@@ -246,5 +283,5 @@ let lastT = 0; const loop = (t) => { requestAnimationFrame(loop); const raw = (t
 Promise.race([document.fonts.load('900 40px Overpass'), new Promise((r) => setTimeout(r, 1500))]).catch(() => {}).then(() => {
   loadLevel(); toGarage(); requestAnimationFrame((t) => { lastT = t; loop(t); });
   connect(save, (s) => { incoming = s; if (mode === 'garage') toGarage(); }, showPlace, (theirs, mine, pick) => { ui.twoSaves(theirs, mine, (m) => { sfx.tap(); show('two', false); pick(m); }); show('two'); });
-  if (import.meta.env.DEV) window.game = { get save() { return save; }, get run() { return run; }, get mode() { return mode; }, audio: audioDebug, stage, frame, on, store, setSave(f) { f(save); store(); loadLevel(); toGarage(); }, set cam(v) { camPos.set(...v); } };
+  if (import.meta.env.DEV) window.game = { get save() { return save; }, get run() { return run; }, get mode() { return mode; }, audio: audioDebug, heard, use, stage, frame, on, store, setSave(f) { f(save); store(); loadLevel(); toGarage(); }, set cam(v) { camPos.set(...v); } };
 });

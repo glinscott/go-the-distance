@@ -29,6 +29,10 @@ export const GEMS = { milestones: 10, finish: 5, again: 3 }; // one gem per 10% 
 // (5 gems, 1 back, pays 2 records) earn more than it costs, just by ending the run at once.
 export const PACKS = { sizes: [1, 5, 10, 50, 100, 200], share: 0.5, floor: 500 };
 
+// Later worlds each have a trick. pads: things on the road that throw or push the car, `every` metres or so. ghosts: how
+// many drift across the road.
+export const PADS = { jelly: { r: 2.4, up: 5 }, geyser: { r: 2.2, up: 11 }, boost: { r: 2.6, push: 9, top: 62 } }; // up: metres. push, top: m/s
+// Always add worlds at the end: the next one opens when the one before it is done.
 // rivers: at = share of the level, w = width in metres, ramp = a jump instead of a bridge
 export const LEVELS = [
   { id: 'hills', name: 'Green Hills', length: 2000, seed: 11, g: 9.8, amp: 5, lat: 6, gateH: [5, 8, 12, 16], roll: 1, grip: 1, dens: 1 / 440, costMul: 1.15, hazard: 1.3, rivers: [{ at: 0.13, w: 16 }, { at: 0.355, w: 20 }, { at: 0.775, w: 24 }], jumps: [0.46] },
@@ -36,6 +40,10 @@ export const LEVELS = [
   { id: 'desert', name: 'Desert Canyon', length: 2600, seed: 42, g: 9.8, amp: 7, lat: 6, gateH: [6, 9, 11.5, 12.5], roll: 1.08, grip: 0.9, dens: 1 / 400, costMul: 4, hazard: 1, rivers: [{ at: 0.13, w: 18 }, { at: 0.355, w: 17, ramp: true }, { at: 0.565, w: 26 }, { at: 0.775, w: 21, ramp: true }], jumps: [0.25, 0.46, 0.66] },
   { id: 'snow', name: 'Frozen Peaks', length: 2800, seed: 58, g: 9.8, amp: 6, lat: 7.5, gateH: [7, 10, 12, 13], roll: 0.75, grip: 0.8, dens: 1 / 360, costMul: 5.2, hazard: 0.95, rivers: [{ at: 0.13, w: 24 }, { at: 0.355, w: 19, ramp: true }, { at: 0.565, w: 30 }, { at: 0.775, w: 24, ramp: true }], jumps: [0.25, 0.46, 0.66] },
   { id: 'moon', name: 'Moon Base', length: 3600, seed: 73, g: 4.2, amp: 11, lat: 9, gateH: [12, 18, 24, 24], roll: 1.3, grip: 0.8, dens: 1 / 380, costMul: 5, hazard: 0.85, rivers: [{ at: 0.13, w: 26 }, { at: 0.355, w: 32, ramp: true }, { at: 0.565, w: 38, ramp: true }, { at: 0.775, w: 46, ramp: true }], jumps: [0.25, 0.46, 0.66] },
+  { id: 'candy', name: 'Candy Land', length: 3600, seed: 91, g: 9.8, amp: 7, lat: 7, gateH: [7, 10, 13, 14], roll: 0.95, grip: 0.95, dens: 1 / 400, costMul: 11, tip: 'Jellies bounce you!', hazard: 1, pads: { kind: 'jelly', every: 150 }, rivers: [{ at: 0.13, w: 20 }, { at: 0.25, w: 24 }, { at: 0.355, w: 20, ramp: true }, { at: 0.565, w: 28 }, { at: 0.66, w: 26 }, { at: 0.775, w: 24, ramp: true }], jumps: [0.46, 0.9] },
+  { id: 'spooky', name: 'Spooky Woods', length: 3900, seed: 117, g: 9.8, amp: 6.5, lat: 7, gateH: [8, 11, 13, 15], roll: 0.95, grip: 0.95, dens: 1 / 340, costMul: 16, tip: 'Dodge the ghosts!', hazard: 1, ghosts: 26, rivers: [{ at: 0.13, w: 22 }, { at: 0.25, w: 26 }, { at: 0.355, w: 28 }, { at: 0.565, w: 22, ramp: true }, { at: 0.66, w: 30 }, { at: 0.775, w: 28 }], jumps: [0.46, 0.9] },
+  { id: 'volcano', name: 'Dino Volcano', length: 4200, seed: 139, g: 9.8, amp: 8, lat: 7.5, gateH: [9, 12, 15, 18], roll: 1, grip: 0.95, dens: 1 / 380, costMul: 15, tip: 'Geysers launch you!', lava: true, hazard: 0.95, pads: { kind: 'geyser', every: 210 }, rivers: [{ at: 0.13, w: 24 }, { at: 0.25, w: 22, ramp: true }, { at: 0.355, w: 30 }, { at: 0.565, w: 30 }, { at: 0.66, w: 24, ramp: true }, { at: 0.775, w: 28, ramp: true }], jumps: [0.46, 0.9] },
+  { id: 'galaxy', name: 'Rainbow Galaxy', length: 6000, seed: 163, g: 6, amp: 9, lat: 8, gateH: [12, 17, 22, 26], roll: 1.1, grip: 0.95, dens: 1 / 400, costMul: 26, tip: 'Speed strips zoom you!', hazard: 0.9, pads: { kind: 'boost', every: 170 }, rivers: [{ at: 0.13, w: 26 }, { at: 0.25, w: 30 }, { at: 0.355, w: 28, ramp: true }, { at: 0.565, w: 34 }, { at: 0.66, w: 30 }, { at: 0.775, w: 32, ramp: true }], jumps: [0.46, 0.9] },
 ];
 
 // Bought with gems, used up one at a time. One of each kind per run.
@@ -45,8 +53,10 @@ export const POWERUPS = [
   { id: 'chute', name: 'Parachute', desc: 'Float down from a big jump and fly much farther', cost: 3 },
   { id: 'star', name: 'Superstar', desc: 'Smash through anything and skip over water for 8 seconds', cost: 5 },
   { id: 'flag', name: 'Lucky flag', desc: 'Pays as if you matched your record, then doubles it, plus 1 gem', cost: 5 },
+  // An ultimate: rare, dear, and it stops the game for a film of its own (view/ultimate.js).
+  { id: 'nova', name: 'Big Crunch', desc: 'Swallow the whole solar system, then blast off with the power of the sun!', cost: 20, ultimate: true },
 ];
-export const BOOST = { jump: 8, chiliTime: 2.2, chiliAcc: 14, fall: 1.8, star: 8 }; // jump and fall in metres
+export const BOOST = { jump: 8, chiliTime: 2.2, chiliAcc: 14, fall: 1.8, star: 8, novaTime: 4.5, novaV: 120, novaOut: 58, novaPull: 9 }; // jump, fall and novaPull in metres
 
 // Endless upgrades cost `step` more gems each time and never run out. Each adds a little less than the one before.
 export const rocketPower = (n) => 1 + 0.18 * Math.pow(n, 0.7);

@@ -31,6 +31,26 @@ export const SONGS = {
     bass: 'rroorroorroorroo', arpPat: '0123432101234321', drums: { k: 'x...x...x...x...', s: '....x.......x...', h: '..x...x...x...x.', c: '....x.......x...', sh: '.xxx.xxx.xxx.xxx' },
     tune: `D5:1.5 A4:.5 D5:1 F5:1 | F5:1.5 D5:.5 Bb4:2 | A4:1 C5:1 F5:1 A5:1 | G5:1.5 E5:.5 C5:2 | D5:1 F5:1 A5:2 | Bb5:1.5 A5:.5 F5:1 D5:1 | G5:1 Bb5:1 D6:1 Bb5:1 | A5:1 C#5:1 E5:2
       | D5:1 F5:1 Bb5:2 | C5:1 E5:1 G5:2 | A5:1.5 F5:.5 D5:2 | C5:1 F5:1 A5:2 | Bb5:1 G5:1 D5:2 | F5:1 Bb5:1 D6:2 | C#5:1 E5:1 A5:1 E5:1 | A5:3 A4:1` },
+  candy: { bpm: 128, root: 0, minor: false, swing: 0.2, pad: 'soft', arp: 'bell', lead: 'whistle',
+    chords: 'C Am F G C Am Dm G F G Em Am F G C C',
+    bass: 'r...5...r...5.o.', arpPat: '0.2.4.2.3.2.4.2.', drums: { k: 'x...x...x...x...', c: '....x.......x...', h: '..x...x...x...x.', w: 'x.x..x..x.x..x..', j: 'x...x...x...x...' },
+    tune: `E5:.5 G5:.5 E5:1 C5:2 | C5:.5 E5:.5 A5:1 E5:2 | F5:.5 A5:.5 C6:1 A5:1 F5:1 | D5:1 G5:1 B5:2 | C6:1 G5:1 E5:2 | A5:1 E5:1 C5:2 | D5:1 F5:1 A5:1 F5:1 | G5:3 -:1
+      | A5:1.5 G5:.5 F5:1 C5:1 | B5:1.5 A5:.5 G5:1 D5:1 | G5:1 B5:1 E5:2 | C6:1 B5:1 A5:2 | A5:.5 C6:.5 A5:1 F5:2 | G5:.5 B5:.5 D6:1 B5:1 G5:1 | C6:1 G5:1 E5:1 G5:1 | C5:3 -:1` },
+  spooky: { bpm: 112, root: 9, minor: true, swing: 0.3, pad: 'choir', arp: 'marimba', lead: 'whistle',
+    chords: 'Am Am Dm Am F E Am E Dm Am Dm Am F Dm E E',
+    bass: 'r...5...r...5...', arpPat: '0..2..4.0..2..5.', drums: { k: 'x.......x.......', s: '............x...', w: 'x..x..x.x..x..x.', h: '....x.......x...', u: '..............xx' },
+    tune: `A4:1 E5:1 C5:1 A4:1 | E5:1.5 D5:.5 C5:2 | D5:1 F5:1 A5:2 | E5:3 -:1 | F5:1 A5:1 C5:2 | B4:1 E5:1 G#5:2 | A5:.5 G#5:.5 A5:1 E5:2 | B4:3 -:1
+      | A5:1 F5:1 D5:2 | C5:1 E5:1 A5:2 | F5:1.5 E5:.5 D5:1 A4:1 | E5:1 C5:1 A4:2 | C5:1 F5:1 A5:1 C6:1 | D6:1.5 A5:.5 F5:2 | G#5:1 B5:1 E5:2 | E5:1 B4:1 G#4:2` },
+  volcano: { bpm: 122, root: 7, minor: true, pad: 'strings', arp: 'guitar', lead: 'brass',
+    chords: 'Gm Gm Eb F Gm Gm Cm D Eb F Gm Bb Cm Eb D D',
+    bass: 'r..r..r.r..r..5.', arpPat: '0.120.120.120.12', drums: { k: 'x..x..x...x..x..', t: 'x.xx..x.x.xx..xx', u: '...x..x....x..x.', s: '....x.......x...', sh: 'x.x.x.x.x.x.x.x.' },
+    tune: `G4:1 Bb4:1 D5:2 | G5:1.5 F5:.5 D5:2 | Eb5:1 G5:1 Bb5:2 | A5:1 F5:1 C5:2 | D5:1 G5:1 Bb5:1 G5:1 | D5:3 -:1 | Eb5:1 C5:1 G5:2 | F#5:1 A5:1 D5:2
+      | Bb5:1.5 G5:.5 Eb5:2 | C6:1.5 A5:.5 F5:2 | D5:1 G5:1 Bb5:2 | F5:1 Bb5:1 D6:2 | C6:1 G5:1 Eb5:2 | G5:1 Bb5:1 G5:2 | F#5:1 A5:1 D6:1 A5:1 | D5:3 D5:1` },
+  galaxy: { bpm: 140, root: 2, minor: false, pad: 'saw', arp: 'pluck', lead: 'super',
+    chords: 'D A Bm G D A G A Bm G D A G A D D',
+    bass: 'r.rr.rr.r.rr.ro.', arpPat: '0123454301234543', drums: { k: 'x...x...x...x...', s: '....x.......x...', c: '....x.......x..x', h: '..x...x...x...x.', sh: '.xxx.xxx.xxx.xxx' },
+    tune: `F#5:1 A5:1 D5:2 | E5:1 C#5:1 A4:2 | D5:1 F#5:1 B5:2 | B5:1 A5:.5 G5:.5 D5:2 | A5:1.5 F#5:.5 D5:1 F#5:1 | E5:1 A5:1 C#6:2 | B5:1 D6:1 G5:2 | A5:3 -:1
+      | B5:1 F#5:1 D5:2 | G5:1 B5:1 D6:2 | A5:1 F#5:1 D5:1 A5:1 | C#6:1.5 B5:.5 A5:1 E5:1 | B5:1 G5:1 D5:2 | C#6:1 A5:1 E5:2 | D6:1.5 A5:.5 F#5:1 A5:1 | D6:3 -:1` },
 };
 const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const pc = (n) => (PC[n[0]] + (n[1] === '#' ? 1 : n[1] === 'b' ? -1 : 0) + 12) % 12;

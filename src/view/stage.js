@@ -4,11 +4,15 @@ import { THEMES } from './themes.js';
 import { part, mesh, box, cyl, cone, ico, lambert, leafy, lump, merge, shade, grain, wind, paint, metal } from './build.js';
 import { HALF_W, ROAD_W, RAMP_W, LOG_W } from '../sim/terrain.js';
 import { noise2 } from '../sim/rng.js';
+import { ghostX } from '../sim/world.js';
 
 const RX = [-ROAD_W - 0.7, -ROAD_W, -ROAD_W + 0.35, -3.4, -2, -0.16, 0.16, 2, 3.4, ROAD_W - 0.35, ROAD_W, ROAD_W + 0.7];
 const RC = [3, 1, 0, 4, 0, 2, 0, 4, 0, 1, 3]; // shoulder, edge line, tarmac, tyre track, tarmac, centre line, and back out
 const roadMat = grain(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 2.6, 0.13);
 const groundMat = grain(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.9, 0.2);
+const jellyMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 120, specular: '#ffffff', transparent: true, opacity: 0.88, emissive: '#3a1020' });
+const stripMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+const ghostMat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.86, emissive: '#5a5a90' });
 const NEAR = 170;
 const twoSided = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
 const CH = 50, ROWS = 20, VIEW = 620, BACK = 60;
@@ -103,20 +107,48 @@ export class Stage {
     this.gemMs = world.gems.map((q) => { const m = makeGem(); m.position.set(q.x, q.y + 0.6, q.z); m.userData.id = q.id; m.userData.y = q.y + 0.6; this.world.add(m); return m; });
     this.prize = makeGem(1.1); this.prize.visible = false; this.world.add(this.prize); this.prizeT = -9;
     this.signs(); this.finishLine(); this.crossings();
-    if (th.stars) {
+    this.tricks();
+    if (th.planet) {
+      const rings = th.planet === 'rings', e = new THREE.Mesh(ico(rings ? 52 : 40, 3), new THREE.MeshBasicMaterial({ color: rings ? '#ffb86a' : '#fff6d5', fog: false })), k = new THREE.Mesh(rings ? new THREE.TorusGeometry(86, 9, 2, 60) : ico(40.5, 1), new THREE.MeshBasicMaterial({ color: rings ? '#ff8fd8' : '#e9dcae', fog: false })); if (rings) { k.scale.z = 0.1; k.rotation.x = 1.25; } else k.scale.set(0.9, 1, 0.95); e.add(k); this.world.add(e); this.earth = e;
+    } else if (th.stars) {
       const e = new THREE.Mesh(ico(46, 3), new THREE.MeshBasicMaterial({ color: '#3f8fe0', fog: false }));
       const land = new THREE.Mesh(ico(46.6, 1), new THREE.MeshBasicMaterial({ color: '#57b86a', fog: false })); land.scale.set(0.93, 1.005, 0.96); e.add(land); this.world.add(e); this.earth = e;
     } else this.earth = null;
-    if (th.flakes) {
+    if (th.flakes || th.ash) {
       const n = 500, p = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) p[i] = Math.random();
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); this.flakeSeed = p;
-      this.flakes = new THREE.Points(g, new THREE.PointsMaterial({ color: '#fff', size: 0.28, transparent: true, opacity: 0.9 })); this.flakes.frustumCulled = false; this.world.add(this.flakes);
+      this.flakes = new THREE.Points(g, new THREE.PointsMaterial({ color: th.ash ? '#ffb35a' : '#fff', size: th.ash ? 0.2 : 0.28, transparent: true, opacity: 0.9 })); this.flakes.frustumCulled = false; this.world.add(this.flakes);
     } else this.flakes = null;
     this.best = null; this.backdrop();
     // Let the sky light the paintwork.
     const env = new THREE.Scene(), ball = new THREE.Mesh(this.sky.geometry, this.sky.material); env.add(ball);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(900, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(th.road[0]).lerp(new THREE.Color(th.ground[1]), 0.18) })); floor.rotation.x = -Math.PI / 2; floor.position.y = -30; env.add(floor);
     this.env?.dispose(); this.env = this.pm.fromScene(env, 0.02, 1, 2000); paint.envMap = metal.envMap = this.env.texture; paint.needsUpdate = metal.needsUpdate = true;
+  }
+  // What makes a later world different: jellies, geysers and speed strips on the road, ghosts across it.
+  tricks() {
+    const { pads, ghosts, T } = this.W;
+    this.padMs = pads.map((p) => {
+      let m;
+      if (p.kind === 'jelly') { const c = ['#ff3f8f', '#4fd06a', '#a05cff', '#ffb52e'][Math.floor(p.z) % 4]; m = new THREE.Mesh(merge([part(new THREE.SphereGeometry(2.4, 18, 8, 0, 6.2832, 0, 1.5708), c, [0, 0, 0], [0, 0, 0], [1, 0.55, 1])]), jellyMat); m.userData.jelly = 1; }
+      else if (p.kind === 'geyser') { const P = [part(cyl(1.5, 2.3, 0.35, 12), '#6a5248', [0, 0.1, 0]), part(cyl(1.25, 1.25, 0.1, 12), '#ffd060', [0, 0.27, 0])]; for (let i = 0; i < 9; i++) P.push(part(lump(0.42, 0, 0.2, i), i % 2 ? '#7d6257' : '#58443c', [Math.cos(i * 0.698) * 1.9, 0.22, Math.sin(i * 0.698) * 1.9])); m = mesh(P); m.userData.steam = 1; }
+      else { // chevrons laid along the slope of the road
+        const pos = [], col = [], quad = (x0, x1, z0, z1, d, c) => { const v = (x, z) => [x, T.height(p.x + x, p.z + z) - p.y + 0.1, z], a = v(x0, z0), b = v(x1, z0 + d), e = v(x1, z1 + d), f = v(x0, z1); for (const q of [a, f, e, a, e, b]) { pos.push(...q); col.push(c.r, c.g, c.b); } }, W = new THREE.Color('#ffffff'), Y = new THREE.Color('#ff2f7d'), K = new THREE.Color('#2a1a6a');
+        for (let i = 0; i < 6; i++) { const z0 = -3 + i, c = i % 2 ? Y : W; quad(-2.4, 0, z0, z0 + 1, 1, c); quad(0, 2.4, z0 + 1, z0 + 2, -1, c); } for (const x of [-2.7, 2.4]) for (let i = 0; i < 6; i++) quad(x, x + 0.3, -3 + i, -2 + i, 0, K);
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); m = new THREE.Mesh(g, stripMat);
+      }
+      m.position.set(p.x, p.y, p.z); m.visible = false; this.world.add(m); return m;
+    });
+    const sheet = ghosts.length && merge([shade(merge([part(new THREE.SphereGeometry(1.05, 14, 8, 0, 6.2832, 0, 1.5708), '#ffffff', [0, 1.9, 0]), part(cyl(1.05, 1.3, 1.5, 14), '#ffffff', [0, 1.15, 0]), ...[0, 1, 2, 3, 4, 5].map((i) => part(cone(0.42, 0.75, 6), '#ffffff', [Math.cos(i * 1.047) * 0.9, 0.2, Math.sin(i * 1.047) * 0.9], [3.14, 0, 0]))]), 0.78, 1.05), part(ico(0.2, 1), '#2a1a3a', [-0.38, 2.15, -0.92], [0, 0, 0], [1, 1.5, 0.6]), part(ico(0.2, 1), '#2a1a3a', [0.38, 2.15, -0.92], [0, 0, 0], [1, 1.5, 0.6]), part(ico(0.24, 1), '#2a1a3a', [0, 1.55, -1.05], [0, 0, 0], [0.9, 1.2, 0.5]), part(ico(0.3, 0), '#ffffff', [-1.2, 1.5, -0.3]), part(ico(0.3, 0), '#ffffff', [1.2, 1.5, -0.3])]);
+    this.ghostMs = ghosts.map(() => { const m = new THREE.Mesh(sheet, ghostMat); m.visible = false; m.userData.gone = 0; this.world.add(m); return m; });
+  }
+  squish(p) { const m = this.padMs[this.W.pads.indexOf(p)]; if (m) m.userData.hit = this.now; }
+  scare(i) { this.ghostMs[i].userData.gone = this.now || 0.001; }
+  updateTricks(pos, t, runT) {
+    this.padMs.forEach((m, i) => { m.visible = m.position.z > pos.z - 15 && m.position.z < pos.z + 380; if (!m.visible) return; const q = t - (m.userData.hit ?? -9);
+      if (m.userData.jelly) { const w = Math.sin(t * 4 + i) * 0.04 + (q < 1.5 ? -Math.cos(q * 22) * 0.5 * Math.exp(-q * 4) : 0); m.scale.set(1 - w * 0.4, 1 + w, 1 - w * 0.4); }
+      if (m.userData.steam && this.puff && m.position.z < pos.z + 190 && Math.random() < 0.35) this.puff(m.position.x + Math.random() - 0.5, m.position.y + 0.4, m.position.z + Math.random() - 0.5, q < 0.6); });
+    this.W.ghosts.forEach((g, i) => { const m = this.ghostMs[i], q = m.userData.gone ? t - m.userData.gone : 0; m.visible = g.z > pos.z - 10 && g.z < pos.z + 260 && q < 0.7; if (!m.visible) return; const x = ghostX(g, runT); m.position.set(x, this.W.T.height(x, g.z) + 0.5 + Math.sin(t * 2.6 + i) * 0.25 + q * 9, g.z); m.rotation.set(0, Math.cos(runT * g.w + g.ph) * 0.5, Math.sin(t * 3 + i) * 0.1); m.scale.setScalar(1.15 * (1 - q * 1.3)); });
   }
   // Far ridges and clouds, which travel with the camera.
   backdrop() {
@@ -181,14 +213,14 @@ export class Stage {
       const m = mesh(P); m.receiveShadow = true; this.world.add(m);
     };
     for (const r of T.rivers) {
-      const g = new THREE.PlaneGeometry(330, r.w + 5, 60, 6); g.rotateX(-Math.PI / 2); { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + T.midZ(r, p.getX(i)) - r.z); } const w = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: th.water, flatShading: true, shininess: 140, specular: th.glow ? '#e9ffb0' : '#ffffff', transparent: true, opacity: 0.93, vertexColors: true, emissive: th.glow ? '#2f8f1f' : '#000' }));
+      const g = new THREE.PlaneGeometry(330, r.w + 5, 60, 6); g.rotateX(-Math.PI / 2); { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + T.midZ(r, p.getX(i)) - r.z); } const w = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: th.water, flatShading: true, shininess: 140, specular: th.lava ? '#ffd060' : th.blueGlow ? '#ffffff' : th.glow ? '#e9ffb0' : '#ffffff', transparent: true, opacity: 0.93, vertexColors: true, emissive: th.lava ? '#c22a00' : th.blueGlow ? '#0f6fb0' : th.glow ? '#2f8f1f' : '#000' }));
       { // Deep in the middle, pale at the edges.
         const p = g.attributes.position, c = new Float32Array(p.count * 3), hw = r.hw; for (let i = 0; i < p.count; i++) { const e = Math.min(1, Math.abs(p.getZ(i) + r.z - T.midZ(r, p.getX(i))) / hw), k = 0.62 + 0.5 * e * e; c[i * 3] = k + e ** 4 * 0.25; c[i * 3 + 1] = k + e ** 4 * 0.2; c[i * 3 + 2] = k + e ** 4 * 0.1; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
       w.position.set(0, r.water, r.z); this.world.add(w); this.waters.push(w);
       // Foam along both banks.
       const fp = [], N = 90; for (const s of [-1, 1]) for (let i = 0; i < N; i++) { const at = (j, o) => { const X = -110 + (220 * j) / N; return [X, r.water + 0.2, T.midZ(r, X) + s * (hwFoam(r, j) + o)]; }, a = at(i, 0), b = at(i + 1, 0), c = at(i + 1, 0.55), d = at(i, 0.55); fp.push(...a, ...b, ...c, ...a, ...c, ...d); }
       const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
-      const foam = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: th.glow ? '#e4ffb8' : '#ffffff', transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false })); this.world.add(foam); this.foams.push(foam);
+      const foam = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: th.lava ? '#ffd23f' : th.blueGlow ? '#ffffff' : th.glow ? '#e4ffb8' : '#ffffff', transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false })); this.world.add(foam); this.foams.push(foam);
       if (!r.ramp) { deck(r.x, r.z, ROAD_W + 0.4, r.w + 10, r.bank + 0.1); for (const s of [-1, 1]) { const z = r.z - r.hw - 55; board(T.roadX(z) + s * (ROAD_W + 3), z, 'Bridge'); } }
       if (r.log) { deck(r.log.x, T.midZ(r, r.log.x), LOG_W, r.w + 10, r.bank + 0.1, true); board(r.log.x + 4.5, r.z - r.hw - 26, 'Slow bridge'); }
     }
@@ -222,7 +254,7 @@ export class Stage {
       const xa = T.roadX(a), xb = T.roadX(b), ya = H(xa, a) + 0.07, yb = H(xb, b) + 0.07;
       const gone = b - a < 0.01 || a > LV + 200, l = Math.hypot(yb - ya, b - a) || 1, ny = gone ? 1 : (b - a) / l, nz = -(yb - ya) / l;
       for (let k = 0; k < cols; k++) {
-        const kind = RC[k]; C.copy(pal[kind === 2 && ((i * ROWS + r) >> 1) % 2 ? 0 : kind]); const j = kind === 1 || kind === 2 ? 1 : 0.97 + 0.05 * ((r * 7 + k * 3 + i) % 3) / 2;
+        const kind = RC[k], bare = kind === 2 && ((i * ROWS + r) >> 1) % 2; if (this.th.rainbow && (kind === 0 || kind === 4 || bare)) C.setHSL((((RX[k] + RX[k + 1]) / 2 + ROAD_W) / (ROAD_W * 2)) * 0.8, 0.95, 0.6 + 0.05 * Math.sin((i * ROWS + r) * 0.8)); else C.copy(pal[bare ? 0 : kind]); const j = kind === 1 || kind === 2 ? 1 : 0.97 + 0.05 * ((r * 7 + k * 3 + i) % 3) / 2;
         const x0 = RX[k], x1 = RX[k + 1], v = [[xa + x0, ya, a], [xb + x0, yb, b], [xa + x1, ya, a], [xa + x1, ya, a], [xb + x0, yb, b], [xb + x1, yb, b]];
         for (const t of v) { p.setXYZ(o, t[0], gone ? -999 : t[1], t[2]); q.setXYZ(o, 0, ny, nz); c.setXYZ(o, C.r * j, C.g * j, C.b * j); o++; }
       }
@@ -279,7 +311,7 @@ export class Stage {
     return m;
   }
   hide(i) { this.hidden.add(i); this.propZ = -1e9; }
-  resetRun(gemsTaken) { this.hidden.clear(); this.propZ = -1e9; this.gemMs.forEach((m) => { m.userData.gone = gemsTaken.includes(m.userData.id); m.visible = !m.userData.gone; }); this.prizeT = -9; this.prize.visible = false; }
+  resetRun(gemsTaken) { this.hidden.clear(); this.ghostMs.forEach((m) => (m.userData.gone = 0)); this.propZ = -1e9; this.gemMs.forEach((m) => { m.userData.gone = gemsTaken.includes(m.userData.id); m.visible = !m.userData.gone; }); this.prizeT = -9; this.prize.visible = false; }
   // A gem you just earned leaps out of the car.
   winGem(id = -1) { const m = this.gemMs.find((q) => q.userData.id === id); if (m) { m.userData.gone = true; m.visible = false; } this.prizeT = this.now || 0; }
   props(z) {
@@ -296,7 +328,8 @@ export class Stage {
     for (const o of scenery) if (o.z > z - BACK && o.z < z + VIEW) put(o, o.s);
     for (const k in this.sets) this.sets[k].forEach((pair, v) => pair.forEach((m, f) => { m.count = cnt[k][v][f]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }));
   }
-  update(pos, t, dt, taken) {
+  update(pos, t, dt, taken, runT = t) {
+    this.updateTricks(pos, t, runT);
     const a = Math.floor((pos.z - BACK) / CH), b = Math.floor((pos.z + VIEW) / CH);
     for (const [i, m] of this.chunks) if (i < a || i > b) { this.world.remove(m); this.free.push(m); this.chunks.delete(i); }
     for (let i = a; i <= b; i++) if (!this.chunks.has(i)) this.chunks.set(i, this.chunk(i));
@@ -317,7 +350,7 @@ export class Stage {
     if (this.earth) { this.earth.position.set(this.cam.position.x + 230, this.cam.position.y + 250, this.cam.position.z + 620); this.earth.rotation.y = t * 0.03; }
     if (this.flakes) {
       const p = this.flakes.geometry.attributes.position, s = this.flakeSeed, c = this.cam.position, B = 60, w = (v) => ((v % B) + B) % B;
-      for (let i = 0; i < p.count; i++) p.setXYZ(i, c.x - 30 + w(s[i * 3] * B + t * 2 - c.x), c.y - 25 + w(s[i * 3 + 1] * B - t * 5 - c.y), c.z - 10 + w(s[i * 3 + 2] * B - c.z));
+      for (let i = 0; i < p.count; i++) p.setXYZ(i, c.x - 30 + w(s[i * 3] * B + t * 2 - c.x), c.y - 25 + w(s[i * 3 + 1] * B + (this.th.ash ? t * 3 : -t * 5) - c.y), c.z - 10 + w(s[i * 3 + 2] * B - c.z));
       p.needsUpdate = true;
     }
   }

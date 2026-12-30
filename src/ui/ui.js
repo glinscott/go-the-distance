@@ -2,6 +2,7 @@ import '@fontsource/overpass/latin-700.css';
 import '@fontsource/overpass/latin-900.css';
 import './style.css';
 import { LEVELS, META, POWERUPS, TIER, SLING_TIERS, CAR_TIERS, MONEY_TIERS, MAX_LV, carStats, PACKS } from '../sim/config.js';
+import { missionText, progress, MISSIONS, CHEST } from '../sim/missions.js';
 import { cost, cur, levelOf, maxOf, moneyMult, metaState, metaCost, isOpen, gemAt, gemPrice } from '../sim/economy.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -32,7 +33,14 @@ function effect(s, k) {
   if (k === 'car') return `Rolls ${Math.round((carStats(0, 0, {}, L).roll / a.roll) * 100)}% as far, ${Math.round(a.tough * 100)}% tougher`;
   return `Every run pays x${moneyMult(s.money).toFixed(2)}`;
 }
+const prize = (m) => (m.item ? `<svg class="pz"><use href="#p-${m.item}"/></svg>${m.count > 1 ? 'x' + m.count : ''}` : m.cash ? `<svg class="ico"><use href="#coin"/></svg>${money(m.cash === true ? gemPrice(cash) : m.cash)}` : `<gem-ico></gem-ico>${m.gems}`);
+let cash = null; // the save whose prices a cash prize is quoted in
+export function quests(s) {
+  cash = s; const n = s.missions.done % CHEST.every;
+  $('quests').innerHTML = `<h2>Missions<span aria-label="${n} of ${CHEST.every} to a treasure chest">${[...Array(CHEST.every)].map((_, i) => `<i class="${i < n ? 'f' : ''}"></i>`).join('')}<svg><use href="#chest"/></svg></span></h2>` + s.missions.list.map((m) => `<div><p>${missionText(m)}${MISSIONS[m.k].all ? `<u style="--p:${(m.p / m.n) * 100}%">${m.p} of ${m.n}</u>` : ''}</p><em>${prize(m)}</em></div>`).join('');
+}
 export function garage(s, on) {
+  quests(s);
   text('cash', money(s.cash)); text('gems', String(s.gems));
   $('gemBtn').classList.toggle('hot', META.some((m) => metaState(s, m) === 'ready'));
   const own = Object.values(s.items).reduce((a, n) => a + n, 0); text('own', own ? `${own} power-up${own > 1 ? 's' : ''}` : 'Gem shop');
@@ -60,7 +68,7 @@ let trayKey = '';
 export function tray(s, run) {
   const L = POWERUPS.filter((p) => s.items[p.id] > 0 || run.used[p.id]), key = L.map((p) => p.id + s.items[p.id] + (run.used[p.id] ? 'u' : '')).join();
   if (key === trayKey) return; trayKey = key;
-  $('tray').innerHTML = L.map((p) => `<button data-k="${p.id}" class="${run.used[p.id] ? 'used' : ''}" ${run.used[p.id] ? 'disabled' : ''} aria-label="Use ${p.name}, ${s.items[p.id]} left"><svg><use href="#p-${p.id}"/></svg>${s.items[p.id] > 1 ? `<b>${s.items[p.id]}</b>` : ''}</button>`).join('');
+  $('tray').innerHTML = L.map((p) => `<button data-k="${p.id}" class="${p.ultimate ? 'ult ' : ''}${run.used[p.id] ? 'used' : ''}" ${run.used[p.id] ? 'disabled' : ''} aria-label="Use ${p.name}, ${s.items[p.id]} left"><svg><use href="#p-${p.id}"/></svg>${s.items[p.id] > 1 ? `<b>${s.items[p.id]}</b>` : ''}</button>`).join('');
 }
 const pct = (f, n) => `${Math.round((f(n) - 1) * 100)}%`;
 const describe = (s, m) => { if (!m.step) return m.desc; const n = +s.meta[m.id] || 0; return n ? `Now +${pct(m.now, n)}, next +${pct(m.now, n + 1)}` : `${m.id === 'burn' ? 'Rockets burn' : 'Rockets push'} ${pct(m.now, 1)} ${m.id === 'burn' ? 'longer' : 'harder'}`; };
@@ -69,7 +77,7 @@ export function tree(s, on) {
   const price = gemPrice(s); text('cash2', money(s.cash));
   $('packs').innerHTML = PACKS.sizes.map((n) => `<button class="pack ${s.cash >= price * n ? '' : 'poor'}" data-n="${n}" aria-label="Buy ${n} gem${n > 1 ? 's' : ''} for ${money(price * n)}"><b><gem-ico></gem-ico>${n}</b><span>${money(price * n)}</span></button>`).join('');
   $('packs').querySelectorAll('button').forEach((b) => (b.onclick = () => on.pack(+b.dataset.n)));
-  $('items').innerHTML = POWERUPS.map((p) => `<button class="item ${s.gems >= p.cost ? '' : 'poor'}" data-id="${p.id}"><svg><use href="#p-${p.id}"/></svg><b>${p.name}</b><small>${p.desc}</small><span><em><gem-ico></gem-ico>${p.cost}</em><i>${s.items[p.id] ? `You have ${s.items[p.id]}` : 'Buy one'}</i></span></button>`).join('');
+  $('items').innerHTML = POWERUPS.map((p) => `<button class="item ${p.ultimate ? 'ult' : ''} ${s.gems >= p.cost ? '' : 'poor'}" data-id="${p.id}"><svg><use href="#p-${p.id}"/></svg><b>${p.name}</b><small>${p.desc}</small><span><em><gem-ico></gem-ico>${p.cost}</em><i>${s.items[p.id] ? `You have ${s.items[p.id]}` : 'Buy one'}</i></span></button>`).join('');
   $('items').querySelectorAll('button').forEach((b) => (b.onclick = () => on.item(b.dataset.id)));
   $('branches').innerHTML = [...new Set(META.map((m) => m.branch))].map((b) => `<div class="br"><h2>${b}</h2>${META.filter((m) => m.branch === b).map((m) => {
     const st = metaState(s, m);
@@ -79,11 +87,11 @@ export function tree(s, on) {
 }
 export function result(s, pay, run, on) {
   const L = LEVELS[s.level], nxt = LEVELS[s.level + 1];
-  text('rTitle', pay.firstFinish ? (nxt ? `You beat ${L.name}!` : 'You went the distance!') : run.finished ? 'Finished again!' : run.why === 'water' ? 'In the drink!' : run.why === 'wreck' ? 'Wrecked!' : pay.isRecord ? 'New record!' : 'Out of steam');
-  text('rSub', pay.firstFinish ? (nxt ? `${nxt.name} is open. Your slingshot and car start over there. Your cash, money upgrades and gem upgrades come with you.` : 'All five levels are done. Replay any of them from the garage.')
+  text('rTitle', pay.firstFinish ? (nxt ? `You beat ${L.name}!` : 'You went the distance!') : run.finished ? 'Finished again!' : run.why === 'water' ? (L.lava ? 'Into the lava!' : 'In the drink!') : run.why === 'wreck' ? 'Wrecked!' : pay.isRecord ? 'New record!' : 'Out of steam');
+  text('rSub', pay.firstFinish ? (nxt ? `${nxt.name} is open. Your slingshot and car start over there. Your cash, money upgrades and gem upgrades come with you.` : 'You have finished every world there is. Replay any of them from the garage.')
     : run.finished ? `${L.name} pays out every time you finish.` : pay.isRecord ? `${pay.dist.toLocaleString('en-US')} m, up from ${pay.old.toLocaleString('en-US')} m.` : `${pay.dist.toLocaleString('en-US')} m this run. Your record is ${pay.old.toLocaleString('en-US')} m.`);
   const rows = [['Distance', pay.distance], [`Coins (${pay.coinCount})`, pay.coins], ['New record bonus', pay.record], ['Finish line', pay.finish], ['Lucky flag', pay.flag]].filter((r) => r[1] > 0);
-  $('rRows').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${money(v)}</dd></div>`).join('') + (pay.gems ? `<div class="rg"><dt><gem-ico class="spin"></gem-ico>Gems: ${pay.gemWhy.join(', ')}</dt><dd>+${pay.gems}</dd></div>` : '');
+  $('rRows').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${money(v)}</dd></div>`).join('') + (pay.gems ? `<div class="rg"><dt><gem-ico class="spin"></gem-ico>Gems: ${pay.gemWhy.join(', ')}</dt><dd>+${pay.gems}</dd></div>` : '') + (cash = s, pay.won.map((m) => `<div class="rg rq"><dt><svg class="pz"><use href="#${m.chest ? 'chest' : 'tick'}"/></svg>${m.chest ? 'Treasure chest!' : missionText(m)}</dt><dd>${m.chest ? `${prize({ gems: m.gems })} ${prize({ item: m.item })}` : prize(m)}</dd></div>`).join(''));
   $('rNote').innerHTML = pay.nextGem ? `<gem-ico class="spin"></gem-ico><span>Next gem at ${pay.nextGem.toLocaleString('en-US')} m. ${(pay.nextGem - pay.dist).toLocaleString('en-US')} m farther than this run.</span>` : '<gem-ico class="spin"></gem-ico><span>Every distance gem here is yours. Finishing again pays 3 more.</span>';
   $('rBtns').innerHTML = (pay.firstFinish && nxt ? `<button class="sign red" id="rNext">Drive to ${nxt.name}</button>` : '') + `<button class="sign plain" id="rBack">Go to garage</button>`;
   $('rBack').onclick = on.back; if ($('rNext')) $('rNext').onclick = on.next;

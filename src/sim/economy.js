@@ -1,5 +1,7 @@
 import { PACKS, POWERUPS, COST, PAY, GEMS, LEVELS, META, MAX_LV, MAX_MONEY_LV, TIER } from './config.js';
 
+import { finishRun } from './missions.js';
+
 export { newSave } from './save.js';
 export const cur = (s) => s.lv[s.level];
 export const levelOf = (s, kind) => (kind === 'money' ? s.money : cur(s)[kind]);
@@ -48,7 +50,7 @@ export function buyItem(s, id) {
 export function useItem(s, run, id) { if (!(s.items[id] > 0) || !run.use(id)) return false; s.items[id]--; return true; }
 
 // Pay out a finished run and update the save.
-export function settle(s, run) {
+export function settle(s, run, rnd = Math.random) {
   const L = LEVELS[s.level], r = cur(s), mult = moneyMult(s.money), d = Math.floor(run.dist);
   const out = {
     dist: d, mult, old: r.best, isRecord: d > r.best,
@@ -74,6 +76,7 @@ export function settle(s, run) {
   out.flag = run.flag ? out.total + 2 * (Math.round(paid * PAY.perMeter * mult) - out.distance) : 0;
   out.total += out.flag;
   s.cash += out.total; s.gems += out.gems;
+  out.won = run.tally ? finishRun(s, run, rnd) : [];
   return out;
 }
 // Distance of the next gem on this level, or 0 when all of them are claimed.

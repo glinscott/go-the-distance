@@ -67,6 +67,6 @@ export function buildCar(lv) {
   body.add(painted(P));
   const flame = new THREE.Group();
   const f1 = new THREE.Mesh(cone(0.42, 2.6, 8), new THREE.MeshBasicMaterial({ color: '#ff8a1f', transparent: true, opacity: 0.9 })), f2 = new THREE.Mesh(cone(0.22, 1.7, 8), new THREE.MeshBasicMaterial({ color: '#fff3b0' }));
-  f1.rotation.x = f2.rotation.x = -Math.PI / 2; f1.position.z = -1.3; f2.position.z = -0.85; flame.add(f1, f2); flame.position.set(0, ry, rz - 0.6); flame.visible = false; body.add(flame);
+  f1.rotation.x = f2.rotation.x = -Math.PI / 2; f1.position.z = -1.3; f2.position.z = -0.85; flame.add(f1, f2); flame.position.set(0, ry, rz - 0.6); flame.visible = false; flame.name = 'flame'; body.add(flame);
   return { group: g, body, wheels, flame, tier: t };
 }
